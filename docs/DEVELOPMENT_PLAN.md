@@ -6,7 +6,7 @@ Milestone A covers source-aligned Java chunking, isolated integration tests, ato
 
 Milestone B covers prompt-backed citations and bounded context (M3–M4), structural ranking and related chunks (M5), compatible single-query vector retrieval (M6 and L2), and API validation with sanitized errors (M9). Search and chat are implemented. The phases below retain the broader product roadmap, including frontend, authentication, ownership authorization, dependency and impact analysis, and deployment.
 
-The latest manual clean offline run passed 184 tests with zero failures, errors or skips. A subsequent focused offline run passed 34 tests, shut down within Surefire's exit deadline, and removed its private cluster directory. The disposable cluster disables disk syncing to avoid the slow shutdown checkpoint. Integration tests verify database transaction behavior and atomic visibility during concurrent publication. Crash recovery and storage durability need a durable deployment environment.
+The Milestones A and B clean offline baseline passed 184 tests with zero failures, errors or skips. A subsequent focused offline run passed 34 tests, shut down within Surefire's exit deadline, and removed its private cluster directory. The disposable cluster disables disk syncing to avoid the slow shutdown checkpoint. Integration tests verify database transaction behavior and atomic visibility during concurrent publication. Crash recovery and storage durability need a durable deployment environment.
 
 Backend integration tests initialize a private PostgreSQL cluster under Maven's test output, enable pgvector on its loopback connection, and run Flyway there. The fixture supplies its own random password and port and shuts down the cluster after the suite. Database-backed tests use seeded repositories and deterministic provider doubles. A missing database fixture fails closed. The suite requires local PostgreSQL server tools and a matching pgvector installation; set `TEST_PG_BIN` to the binaries directory when necessary. On Windows the default is PostgreSQL 18 under Program Files. On Unix run as a user permitted to run initdb.
 
@@ -23,13 +23,13 @@ The upgrade release gate is an explicitly approved Java-only preflight on the in
 
 ## Milestone C sequence
 
-The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded clean offline run. C1 is a design checkpoint. The [security and ownership architecture](ARCHITECTURE.md) records the proposed schema, authentication model, and access rules. C2–C9 describe planned implementation and verification gates.
+The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded clean offline run. C1 established the design. C2 completed local registration and persistence. The [security and ownership architecture](ARCHITECTURE.md) distinguishes the implementation from the C3–C9 plan.
 
 | Stage | Planned deliverable and exit criteria |
 | --- | --- |
 | C1 | Review the proposed security architecture, schema and migration approach. |
-| C2 | Add user storage in V5 and implement account persistence. Verify normalized email uniqueness, server-managed role and account status. |
-| C3 | Add registration and login with safe DTOs, BCrypt input validation and a benchmarked work factor. |
+| C2 | Accepted for local development. V5 user storage, the JPA entity and repository, validated registration, BCrypt cost 12, safe HTTP responses, and real duplicate handling are implemented. |
+| C3 | Add login with safe DTOs, BCrypt verification and enabled-account checks. Benchmark the production BCrypt work factor. |
 | C4 | Configure stateless Spring Security resource-server authentication with Nimbus, HS256 and short-lived access tokens. Verify issuer, audience, expiration, signature, UUID subject and enabled-account checks. |
 | C5 | Expand the schema with nullable ownership in V6. Rehearse the legacy backfill and require explicit approval before assigning legacy repositories. |
 | C6 | Apply service-level ownership checks across repositories and child resources, including cross-repository queries and deferred indexing jobs. |
@@ -38,6 +38,12 @@ The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded
 | C9 | Close the acceptance items below and review readiness before enabling any broader access. |
 
 Keep the environment private through the nullable-ownership transition. Protected APIs must deny access to unassigned repositories and their descendants. V7 is the contract step for non-null ownership and per-user uniqueness. Introduce executable V7 only after C6 enforcement is in place, the approved backfill passes verification, and the deployment order for owner-scoped imports, lookups, and constraint changes is confirmed. Future multi-repository search must explicitly scope retrieval to the authenticated owner. Refresh tokens remain deferred.
+
+### C2 verification
+
+On 2026-11-29, the targeted offline integration run passed **6 tests** and the final clean offline backend run passed **219 tests**, both with zero failures, errors or skips. Fresh V1–V5 and populated V3–V5 migration paths passed in disposable PostgreSQL. The tests verified Flyway validation, preservation of legacy data and V4 metadata, V5 defaults and constraints, Hibernate mapping, real BCrypt persistence, and transaction boundaries. The forced duplicate race produced one success, one sanitized duplicate error, and one stored user. Both database paths used the fixture-owned loopback cluster. The fixture removed its cluster directory after each run.
+
+V5 remains verified only in disposable PostgreSQL. The recorded development database remains at V3. Production BCrypt benchmarking, login rate limiting, and the remaining C3–C9 work are pending.
 
 ### Outstanding acceptance tasks
 

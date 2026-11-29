@@ -2,17 +2,20 @@ package com.codecommitai.support;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.postgresql.util.PSQLException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.util.Arrays;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class PopulatedV3MigrationTest {
-    @Test void v4PreservesPopulatedV3RowsAndMarksThemAsLegacy() {
+    @Test void v4AndV5PreservePopulatedV3RowsAndExpectedMetadata() {
         var cluster = DisposablePostgres.INSTANCE;
         // Dedicated database in the fixture-owned cluster, independent of Spring's migrated database.
         String name = "migration_" + UUID.randomUUID().toString().replace("-", "");
@@ -52,6 +55,65 @@ class PopulatedV3MigrationTest {
         assertEquals(2, db.queryForObject("select count(*) from repository_files where repository_id=? " +
                 "and chunker_version=0 and chunking_outcome is null", Integer.class, repo));
         v4.validate();
+
+        var v4Metadata = publicationMetadata(db);
+        var v5 = Flyway.configure().dataSource(dataSource).target("5").load();
+        assertEquals(1, v5.migrate().migrationsExecuted);
+        assertEquals("5", v5.info().current().getVersion().getVersion());
+        assertEquals(before, legacyRows(db));
+        assertEquals(v4Metadata, publicationMetadata(db));
+        assertEquals(0L, db.queryForObject("select count(*) from users", Long.class));
+        verifyUserDefaultsAndConstraints(db);
+        v5.validate();
+    }
+
+    private List<String> publicationMetadata(JdbcTemplate db) {
+        return db.queryForList("""
+                select jsonb_build_array(r.writer_epoch, f.chunker_version, f.chunking_outcome)::text
+                from repositories r join repository_files f on f.repository_id = r.id order by f.path
+                """, String.class);
+    }
+
+    private void verifyUserDefaultsAndConstraints(JdbcTemplate db) {
+        db.queryForObject("""
+                insert into users(email, password_hash, display_name)
+                values ('fixture@example.com', 'synthetic-test-hash', 'Fixture')
+                returning id, role, enabled, created_at, updated_at
+                """, (row, index) -> {
+            assertNotNull(row.getObject("id", UUID.class));
+            assertEquals("USER", row.getString("role"));
+            assertTrue(row.getBoolean("enabled"));
+            var created = row.getObject("created_at", OffsetDateTime.class);
+            assertNotNull(created);
+            assertEquals(created, row.getObject("updated_at", OffsetDateTime.class));
+            return row.getObject("id", UUID.class);
+        });
+
+        // DriverManagerDataSource opens an autocommit connection for each statement.
+        assertUserConstraint(db, "23505", "uq_users_email",
+                "fixture@example.com", "synthetic-test-hash", "Fixture", "USER");
+        for (String email : List.of("", " Fixture@example.com ", "UPPER@example.com")) {
+            assertUserConstraint(db, "23514", "chk_users_email_normalized",
+                    email, "synthetic-test-hash", "Fixture", "USER");
+        }
+        assertUserConstraint(db, "23514", "chk_users_display_name", "name@example.com",
+                "synthetic-test-hash", " \t", "USER");
+        assertUserConstraint(db, "23514", "chk_users_password_hash", "hash@example.com",
+                " \t", "Fixture", "USER");
+        assertUserConstraint(db, "23514", "chk_users_role", "role@example.com",
+                "synthetic-test-hash", "Fixture", "ADMIN");
+        assertEquals(1L, db.queryForObject("select count(*) from users", Long.class));
+    }
+
+    private void assertUserConstraint(JdbcTemplate db, String sqlState, String constraint,
+                                      String email, String hash, String displayName, String role) {
+        var failure = assertThrows(DataIntegrityViolationException.class, () -> db.update("""
+                insert into users(email, password_hash, display_name, role) values (?, ?, ?, ?)
+                """, email, hash, displayName, role));
+        var pgFailure = assertInstanceOf(PSQLException.class, failure.getMostSpecificCause());
+        assertEquals(sqlState, pgFailure.getSQLState());
+        assertNotNull(pgFailure.getServerErrorMessage());
+        assertEquals(constraint, pgFailure.getServerErrorMessage().getConstraint());
     }
 
     private List<String> legacyRows(JdbcTemplate db) {

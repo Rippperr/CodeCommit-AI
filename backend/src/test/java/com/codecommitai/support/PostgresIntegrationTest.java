@@ -18,8 +18,10 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 
+// Cached Spring contexts share one small PostgreSQL cluster. Keep capacity for JDBC migration checks.
 @SpringBootTest(properties = {"spring.jpa.hibernate.ddl-auto=validate", "spring.flyway.enabled=true",
-        "spring.jpa.open-in-view=false", "github.api.base-url=http://127.0.0.1:1", "github.api.token="})
+        "spring.jpa.open-in-view=false", "spring.datasource.hikari.maximum-pool-size=4",
+        "spring.datasource.hikari.minimum-idle=0", "github.api.base-url=http://127.0.0.1:1", "github.api.token="})
 public abstract class PostgresIntegrationTest {
     @Autowired protected JdbcTemplate db;
     @MockitoBean protected EmbeddingProvider embeddings;

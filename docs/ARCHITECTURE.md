@@ -22,7 +22,7 @@ Chat uses `POST /api/v1/repositories/{repositoryId}/chat`. It accepts up to 4,00
 
 Invalid request input returns HTTP 400. Unexpected application and provider exceptions return a generic server error. API job responses expose a generic failure message, including for older stored job errors.
 
-V1–V4 are present in the source tree. The populated V3-to-V4 transition has been verified in disposable PostgreSQL. The recorded development database checkpoint is V3.
+V1–V5 are present in the source tree. Fresh V1–V5 and populated V3–V5 migration paths have been verified in disposable PostgreSQL. The recorded development database checkpoint is V3.
 
 ## Architecture roadmap
 
@@ -200,17 +200,19 @@ DTOs define API contracts.
 
 
 
-## 7. Authentication Architecture — Milestone C1 proposal
+## 7. Account registration and planned authentication
 
-The baseline includes Actuator and request validation. Spring Security resource-server dependencies, account storage, JWT authentication, and repository ownership enforcement belong to later Milestone C implementation stages.
+### Implemented in C2
 
-### Accounts and credentials
+`POST /api/v1/auth/register` accepts `displayName`, `email`, and `password`. The request strips surrounding display-name and email whitespace, lowercases ASCII email with `Locale.ROOT`, and preserves dots and plus tags. It validates the normalized email and display name against limits of 254 and 100 respectively. Passwords require at least 15 Unicode code points and at most 72 UTF-8 bytes. The policy rejects whitespace-only input, NUL, and malformed Unicode. BCrypt cost 12 hashes the supplied password unchanged. Production benchmarking remains pending.
 
-Registration trims and lowercases email with a locale-independent rule. The database enforces uniqueness on the normalized value, including concurrent registration. The server assigns the `USER` role. Use explicit account and authentication response DTOs that expose only intended fields and omit password hashes and internal credential data.
+`User` maps the V5 schema, and `UserRepository` provides exact lookups by normalized email. The server sets `USER` and enables new accounts. The service validates direct calls, checks for duplicate email before hashing, rejects ambient transactions, and lets the repository manage the `saveAndFlush` transaction. Concurrent inserts are resolved by PostgreSQL. A unique-violation SQLSTATE and the specific `uq_users_email` constraint identify duplicate email. Other integrity failures retain their original classification.
 
-Hash passwords with BCrypt. Benchmark the work factor on representative deployment hardware and choose it against an agreed login latency and capacity budget. Validate the password length before hashing or verification, with a documented minimum and a maximum of 72 UTF-8 bytes to fit BCrypt. Reject over-limit input before invoking BCrypt. Keep passwords exactly as supplied. Check that the account is enabled at login and when resolving the authenticated subject for protected requests. Use a generic login failure for unknown accounts, wrong passwords, and disabled accounts.
+Success returns HTTP 201 with `UserResponse` (`id`, `displayName`, `email`, `role`, and `createdAt`). Invalid input returns HTTP 400, with password violations under `validationErrors.password`. Duplicates return generic HTTP 409 and unexpected failures return generic HTTP 500. Response bodies omit raw passwords, hashes, and SQL details.
 
-### Access tokens
+### Planned login and access tokens
+
+Check that the account is enabled at login and when resolving the subject for protected requests. Use a generic login failure for unknown accounts, wrong passwords, and disabled accounts. Login rate limiting and repository ownership authorization remain planned.
 
 Use stateless Spring Security OAuth2 Resource Server bearer-token validation and Nimbus JWT encoding and decoding. Pin HS256 and require externally supplied, cryptographically random key material of at least 256 bits. Reject missing or undersized key material at startup. Store signing material in deployment secret management, separate from database, GitHub and Gemini credentials. Distribute it only to trusted application instances and plan key rotation before deployment.
 
@@ -977,21 +979,21 @@ The analysis should clearly distinguish confirmed relationships from heuristic r
 
 ## 28. Database Architecture
 
-### Milestone C1 ownership proposal
+### Implemented V5 user schema and planned ownership
 
-V1–V4 leave the GitHub namespace in `repositories.owner` and enforce global uniqueness on `github_id` and `full_name`. The following schema and migration stages are proposed.
+V5 creates the `users` table with normalized email uniqueness, nonblank display name and hash, and a `USER`-only role check. It seeds no accounts. V5 is verified only in disposable PostgreSQL. The recorded development schema is V3. Repository ownership remains a planned change.
 
-| Users column | Proposed contract |
+| Users column | V5 contract |
 | --- | --- |
 | `id` | UUID primary key |
 | `email` | Normalized, non-null and unique |
 | `password_hash` | Non-null BCrypt hash |
 | `display_name` | Non-null display name validated at registration |
 | `role` | Non-null, server-controlled, initially `USER` |
-| `enabled` | Non-null account status checked during authentication |
+| `enabled` | Non-null account status, defaults to true |
 | `created_at`, `updated_at` | Non-null UTC-aware timestamps |
 
-1. **Expand.** V5 creates `users`. V6 adds nullable `repositories.owner_user_id` referencing `users.id`, with restrictive user deletion. Preserve `repositories.owner` as the GitHub namespace and retain global uniqueness during the transition.
+1. **Expand.** V5 creates `users`. Planned V6 adds nullable `repositories.owner_user_id` referencing `users.id`, with restrictive user deletion. Preserve `repositories.owner` as the GitHub namespace and retain global uniqueness on `github_id` and `full_name` during the transition.
 2. **Migrate.** Legacy backfill requires explicit approval of a reviewed repository-to-user mapping. Verify every assignment. Unassigned repositories and their descendants remain inaccessible through protected APIs. Keep those routes unavailable until service-level ownership enforcement is active. GitHub owner text, email, registration order, and the first login confer no ownership.
 3. **Contract.** Introduce executable V7 only after the approved backfill is complete, preflight confirms zero unassigned rows and no per-user duplicates, and the deployment sequence for owner-scoped imports and lookups is verified. Coordinate the cutover so application code uses owner-scoped lookups before global uniqueness is removed. V7 enforces `owner_user_id NOT NULL`, adds uniqueness on `(owner_user_id, github_id)` and `(owner_user_id, full_name)`, and removes the global unique constraints. Preserve existing repository IDs and child relationships.
 

@@ -1,5 +1,6 @@
 package com.codecommitai.exception;
 
+import com.codecommitai.auth.dto.RegisterRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -59,14 +60,15 @@ public class GlobalExceptionHandler {
 
         Map<String, String> validationErrors = new LinkedHashMap<>();
 
-        exception.getBindingResult()
-                .getFieldErrors()
-                .forEach(error ->
-                        validationErrors.put(
-                                error.getField(),
-                                error.getDefaultMessage()
-                        )
-                );
+        var bindingResult = exception.getBindingResult();
+        boolean registration = bindingResult.getTarget() instanceof RegisterRequest;
+        for (var error : bindingResult.getFieldErrors()) {
+            String field = error.getField();
+            if (registration && "passwordValid".equals(field)) {
+                field = "password";
+            }
+            validationErrors.put(field, error.getDefaultMessage());
+        }
 
         ApiErrorResponse response = new ApiErrorResponse(
                 OffsetDateTime.now(),
