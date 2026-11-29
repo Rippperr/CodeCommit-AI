@@ -1,5 +1,33 @@
 # CodeCommit AI - Architecture
 
+## Implemented indexing and publication
+
+An indexing job atomically claims its pending row and advances the repository's writer epoch in one transaction. Every maintenance operation that writes active source or vectors uses the same epoch. A later claim supersedes an earlier writer. Each publication locks the repository row and checks the epoch; refused writers must retry with a fresh discovery. A process exit releases database locks. A later job can resume from the last published files even if the old job's status still reads RUNNING.
+
+Discovery reads a complete GitHub tree and constructs detached candidates. It rejects missing tree data, truncation, and malformed or duplicate entries before considering deletions. Downloads check the requested blob identity, decoded size, Git object hash, and UTF-8 content. The indexer verifies every required download before the first publication. Paths absent from a valid tree are removed after changed files succeed.
+
+For each changed file, the indexer prepares source-aligned chunks and matching vectors outside the publication transaction. It checks batch cardinality, ordering, model, dimensions, and finite nonzero vectors. Publication locks the repository, checks the expected file ID, SHA and stored text, and saves file metadata, replacement chunks, embeddings, revision and chunker outcome together. A failure rolls back that file. Files published earlier in the same job remain available and a retry skips their matching revisions. Storage retains the active generation per file. A repository-wide historical snapshot is outside this contract.
+
+V4 introduces the writer epoch, chunker version and outcome. Version zero identifies legacy rows. Version one distinguishes Java syntax, intentional Java fallback, ordinary fixed-size content and empty/blank source. A file with verified empty/blank source can publish an empty generation; nonblank files must produce usable chunks. A change to the embedding model requires a separate coordinated model migration.
+
+The Java upgrade endpoint is `POST /api/v1/repositories/{repositoryId}/java-upgrade`. Its default `dryRun=true` builds candidates from stored text and reports file ID, path, SHA, outcome and chunk count without calling a provider or writing data. With `dryRun=false`, eligible Java files publish through the same writer protocol while preserving the SHA. Both modes report unverifiable legacy text as `UNVERIFIED_SOURCE`. Normal indexing can recover it from a verified blob. Completed files, including intentional fallback, are excluded on subsequent runs.
+
+The legacy file/repository chunk routes rebuild complete generations. The retired standalone download route returns HTTP 410 Gone. Clients must explicitly request a full update through the indexing API. Discovery alone is read-only. Embedding refreshes preserve chunk IDs and check repository writer ownership before committing vectors.
+
+## Implemented search, RAG and API validation
+
+Repository search accepts `query`, `type` and `limit` as request parameters. Keyword search matches stored symbols, qualified names and callable signatures, with literal SQL wildcard escaping. Hybrid ranking honors exact declarations and breaks ties deterministically. Vector retrieval filters by model and dimensions before limiting and projects source coordinates, text and distance in one statement. Each statement sees a complete committed file generation. Separate statements in a hybrid request can observe different generations.
+
+Chat uses `POST /api/v1/repositories/{repositoryId}/chat`. It accepts up to 4,000 UTF-16 units and uses a prefix of at most 500 for retrieval. The full trimmed question reaches the generation prompt. Related evidence favors immediate segments of the same callable and the enclosing type header. Fixed-size chunks use positional neighbors. The builder budgets 8,000 source characters, 12 chunks total and three per file, and trims on source-line boundaries. Source IDs and coordinates describe displayed evidence. Unknown citation IDs are marked unverified. Citation checks confirm ID membership only. If no usable evidence remains, chat returns a fixed response with empty sources and skips text generation. Retrieval can still call the embedding provider.
+
+Invalid request input returns HTTP 400. Unexpected application and provider exceptions return a generic server error. API job responses expose a generic failure message, including for older stored job errors.
+
+V1–V4 are present in the source tree. The populated V3-to-V4 transition has been verified in disposable PostgreSQL. The recorded development database checkpoint is V3.
+
+## Architecture roadmap
+
+The numbered sections below describe the broader design. Authentication, asynchronous job execution, repository history, dependency and impact analysis, frontend workflows and deployment are roadmap items.
+
 ## 1. Architecture Overview
 
 CodeCommit AI follows a modular client-server architecture.
@@ -463,28 +491,28 @@ When all stages finish successfully, the repository version is marked as indexed
 
 Repository indexing can be a long-running operation.
 
-The HTTP request should not remain open until indexing finishes.
+Job creation returns immediately. A separate execution request runs indexing synchronously.
 
-The API should create an indexing job and start background processing.
-
-The flow is:
-
-POST /api/v1/repositories/{id}/index
+```text
+POST /api/v1/indexing/repositories/{repositoryId}
               |
               v
        Create IndexingJob
               |
               v
-       Start Processing
+       Return pending job
               |
               v
-       Return Job Status
+       POST /api/v1/indexing/jobs/{jobId}/execute
               |
               v
-       Background Pipeline
+       Synchronous indexing pipeline
               |
               v
        Update Job Progress
+```
+
+Automatic background execution is a future extension.
 
 The initial implementation may use Spring asynchronous processing.
 
@@ -1195,9 +1223,8 @@ The error response should contain useful information such as:
 
 - Timestamp
 - HTTP status
-- Error code
+- HTTP error label
 - Human-readable message
-- Request path
 - Optional validation details
 
 Example:
@@ -1205,9 +1232,9 @@ Example:
 {
   "timestamp": "...",
   "status": 404,
-  "code": "REPOSITORY_NOT_FOUND",
+  "error": "Not Found",
   "message": "Repository not found",
-  "path": "/api/v1/repositories/123"
+  "validationErrors": null
 }
 
 Internal implementation details and sensitive information must not be exposed to clients.

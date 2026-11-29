@@ -1,6 +1,9 @@
 package com.codecommitai.exception;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -22,7 +25,7 @@ public class GlobalExceptionHandler {
                 OffsetDateTime.now(),
                 HttpStatus.NOT_FOUND.value(),
                 "Not Found",
-                exception.getMessage(),
+                "Resource not found",
                 null
         );
 
@@ -40,7 +43,7 @@ public class GlobalExceptionHandler {
                 OffsetDateTime.now(),
                 HttpStatus.CONFLICT.value(),
                 "Conflict",
-                exception.getMessage(),
+                "Resource already exists",
                 null
         );
 
@@ -76,5 +79,28 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(response);
+    }
+    @ExceptionHandler({InvalidRequestException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ApiErrorResponse> handleBadRequest() {
+        return error(HttpStatus.BAD_REQUEST, "Invalid request");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception) {
+        if (exception instanceof ErrorResponse frameworkError) {
+            HttpStatus status = HttpStatus.resolve(frameworkError.getStatusCode().value());
+            if (status != null) {
+                return ResponseEntity.status(status).headers(frameworkError.getHeaders())
+                        .body(new ApiErrorResponse(OffsetDateTime.now(), status.value(), status.getReasonPhrase(),
+                                status.getReasonPhrase(), null));
+            }
+        }
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Request could not be completed");
+    }
+
+    private ResponseEntity<ApiErrorResponse> error(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(new ApiErrorResponse(OffsetDateTime.now(),
+                status.value(), status.getReasonPhrase(), message, null));
     }
 }

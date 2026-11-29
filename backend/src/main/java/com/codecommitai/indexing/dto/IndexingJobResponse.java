@@ -30,7 +30,7 @@ public record IndexingJobResponse(
                 job.getProcessedFiles(),
                 job.getTotalChunks(),
                 job.getProcessedChunks(),
-                job.getErrorMessage(),
+                job.getErrorMessage() == null ? null : IndexingJob.FAILURE_MESSAGE,
                 job.getStartedAt(),
                 job.getCompletedAt(),
                 job.getCreatedAt()

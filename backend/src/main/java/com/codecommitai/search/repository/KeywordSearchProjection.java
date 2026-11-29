@@ -15,4 +15,6 @@ public interface KeywordSearchProjection {
     String getContent();
 
     Double getRelevanceScore();
+
+    boolean getExactSymbolMatch();
 }

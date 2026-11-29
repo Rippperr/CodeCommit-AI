@@ -174,9 +174,8 @@ public class HybridSearchService {
                                 existingResult.content(),
                                 existingResult.score(),
                                 existingResult.keywordScore(),
-                                convertDistanceToSimilarity(
-                                        result.cosineDistance()
-                                )
+                                convertDistanceToSimilarity(result.cosineDistance()),
+                                existingResult.exactSymbolMatch()
                         )
                 );
             }

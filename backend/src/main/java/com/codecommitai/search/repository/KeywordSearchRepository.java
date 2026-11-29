@@ -13,8 +13,9 @@ public interface KeywordSearchRepository
         extends JpaRepository<CodeChunk, UUID> {
 
     @Query(value = """
-            WITH query_tokens AS (
-                SELECT DISTINCT token
+            WITH query_tokens AS MATERIALIZED (
+                SELECT DISTINCT token,
+                    '%' || replace(replace(replace(token, '!', '!!'), '%', '!%'), '_', '!_') || '%' AS pattern
                 FROM regexp_split_to_table(
                     LOWER(:query),
                     '[^a-z0-9_]+'
@@ -34,81 +35,46 @@ public interface KeywordSearchRepository
                       'actually', 'please', 'explain', 'repository'
                   )
             ),
-            scored_chunks AS (
-                SELECT
-                    rf.path AS filePath,
-                    rf.file_name AS fileName,
-                    c.chunk_index AS chunkIndex,
-                    c.start_line AS startLine,
-                    c.end_line AS endLine,
-                    c.content AS content,
-
-                    COALESCE(
-                        SUM(
-                            CASE
-                                WHEN LOWER(rf.file_name)
-                                     LIKE '%' || qt.token || '%'
-                                THEN 3.0
-
-                                WHEN LOWER(rf.path)
-                                     LIKE '%' || qt.token || '%'
-                                THEN 2.0
-
-                                WHEN LOWER(c.content)
-                                     LIKE '%' || qt.token || '%'
-                                THEN 1.0
-
-                                ELSE 0.0
-                            END
-                        ),
-                        0.0
-                    ) AS matched_weight,
-
-                    (SELECT COUNT(*) FROM query_tokens)
-                        AS total_tokens
-
-                FROM code_chunks c
-                INNER JOIN repository_files rf
-                    ON rf.id = c.repository_file_id
-
-                CROSS JOIN query_tokens qt
-
+            identifier AS (
+                SELECT CASE WHEN strpos(:query, '(') > 0
+                    THEN replace(regexp_replace(trim(:query), '[[:space:]]+', '', 'g'), '...', '[]')
+                    ELSE trim(:query) END AS name
+            ),
+            lookup AS (
+                SELECT name, split_part(name, '(', 1) AS member,
+                       substr(name, length(split_part(name, '(', 1)) + 1) AS parameters
+                FROM identifier
+            ),
+            candidates AS (
+                SELECT rf.path AS filePath, rf.file_name AS fileName, c.chunk_index AS chunkIndex,
+                       c.start_line AS startLine, c.end_line AS endLine, c.content,
+                       coalesce(c.symbol_name = q.name OR (
+                           (decl.member = q.member OR right(decl.member, length(q.member) + 1) = '.' || q.member)
+                           AND (q.parameters = '' OR q.parameters = regexp_replace(
+                               substr(c.qualified_name, length(decl.member) + 1), '[[:space:]]+', '', 'g'))
+                       ), false) AS exactSymbolMatch,
+                       lexical.relevance
+                FROM repository_files rf
+                JOIN code_chunks c ON c.repository_file_id = rf.id
+                CROSS JOIN lookup q
+                CROSS JOIN LATERAL (SELECT split_part(c.qualified_name, '(', 1) AS member) decl
+                CROSS JOIN LATERAL (
+                    SELECT coalesce(avg(CASE
+                        WHEN lower(c.symbol_name) = qt.token THEN 3.0
+                        WHEN lower(rf.file_name) LIKE qt.pattern ESCAPE '!' THEN 3.0
+                        WHEN lower(rf.path) LIKE qt.pattern ESCAPE '!' THEN 2.0
+                        WHEN lower(c.qualified_name) LIKE qt.pattern ESCAPE '!' THEN 2.0
+                        WHEN lower(c.content) LIKE qt.pattern ESCAPE '!' THEN 1.0
+                        ELSE 0.0 END) / 3.0, 0.0) AS relevance
+                    FROM query_tokens qt
+                ) lexical
                 WHERE rf.repository_id = :repositoryId
-
-                GROUP BY
-                    rf.path,
-                    rf.file_name,
-                    c.chunk_index,
-                    c.start_line,
-                    c.end_line,
-                    c.content
             )
-            SELECT
-                filePath,
-                fileName,
-                chunkIndex,
-                startLine,
-                endLine,
-                content,
-
-                CAST(
-                    CASE
-                        WHEN total_tokens = 0 THEN 0.0
-                        ELSE matched_weight
-                             / (total_tokens * 3.0)
-                    END
-                    AS double precision
-                ) AS relevanceScore
-
-            FROM scored_chunks
-            WHERE matched_weight > 0
-
-            ORDER BY
-                relevanceScore DESC,
-                matched_weight DESC,
-                filePath ASC,
-                chunkIndex ASC
-
+            SELECT filePath, fileName, chunkIndex, startLine, endLine, content, exactSymbolMatch,
+                   CAST(CASE WHEN exactSymbolMatch THEN 1.0 ELSE relevance END AS double precision) AS relevanceScore
+            FROM candidates
+            WHERE exactSymbolMatch OR relevance > 0
+            ORDER BY exactSymbolMatch DESC, relevanceScore DESC, filePath, chunkIndex
             LIMIT :limit
             """,
             nativeQuery = true)

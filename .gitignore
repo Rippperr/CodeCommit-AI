@@ -84,3 +84,6 @@ backend/build-error.txt
 # OS
 .DS_Store
 Thumbs.db
+# Local development backup files
+*.bak
+*.javacode

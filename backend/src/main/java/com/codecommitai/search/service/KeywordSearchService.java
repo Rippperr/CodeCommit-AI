@@ -14,7 +14,7 @@ public class KeywordSearchService {
 
     private static final int DEFAULT_LIMIT = 10;
     private static final int MAX_LIMIT = 50;
-    private static final int MAX_QUERY_LENGTH = 500;
+    public static final int MAX_QUERY_LENGTH = 500;
 
     private final KeywordSearchRepository keywordSearchRepository;
 
@@ -77,7 +77,8 @@ public class KeywordSearchService {
                 projection.getContent(),
                 keywordScore,
                 keywordScore,
-                null
+                null,
+                projection.getExactSymbolMatch()
         );
     }
 

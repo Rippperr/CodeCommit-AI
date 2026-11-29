@@ -10,6 +10,8 @@ import java.util.UUID;
 @Table(name = "indexing_jobs")
 public class IndexingJob {
 
+    public static final String FAILURE_MESSAGE = "Indexing failed";
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

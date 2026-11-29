@@ -72,6 +72,20 @@ public class RepositoryFile {
     @Transient
     private String pendingGithubSha;
 
+    @Column(name = "chunker_version", nullable = false)
+    private int chunkerVersion;
+
+    @Column(name = "chunking_outcome")
+    private String chunkingOutcome;
+
+    public int getChunkerVersion() { return chunkerVersion; }
+    public String getChunkingOutcome() { return chunkingOutcome; }
+
+    public void markPublished(int version, String outcome) {
+        chunkerVersion = version;
+        chunkingOutcome = outcome;
+    }
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 

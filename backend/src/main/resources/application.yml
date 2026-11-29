@@ -1,0 +1,6 @@
+# PostgreSQL constraint errors can otherwise echo the entire rejected source/vector row.
+spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        logServerErrorDetail: false

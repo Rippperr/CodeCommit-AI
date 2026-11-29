@@ -14,23 +14,22 @@ public class IndexingJobStateService {
 
     private final IndexingJobRepository indexingJobRepository;
 
-    public IndexingJobStateService(
-            IndexingJobRepository indexingJobRepository
-    ) {
-        this.indexingJobRepository = indexingJobRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
+    private final RepositoryWriter writer;
+
+    public IndexingJobStateService(IndexingJobRepository jobs, org.springframework.jdbc.core.JdbcTemplate db,
+                                   RepositoryWriter writer) {
+        this.indexingJobRepository = jobs;
+        this.db = db;
+        this.writer = writer;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public IndexingJob markRunning(UUID jobId) {
-
-        IndexingJob job = findJob(jobId);
-
-        job.setStatus(IndexingService.STATUS_RUNNING);
-        job.setStartedAt(OffsetDateTime.now());
-        job.setCompletedAt(null);
-        job.setErrorMessage(null);
-
-        return indexingJobRepository.save(job);
+    @Transactional
+    public RepositoryWriter.Ticket claim(UUID jobId) {
+        var ids = db.queryForList("update indexing_jobs set status='RUNNING', started_at=now() " +
+                "where id=? and status='PENDING' returning repository_id", UUID.class, jobId);
+        if (ids.isEmpty()) throw new IllegalStateException("Job is missing or already claimed");
+        return writer.begin(ids.getFirst());
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -48,33 +47,21 @@ public class IndexingJobStateService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public IndexingJob updateChunkProgress(
+    public IndexingJob markCompleted(
+            RepositoryWriter.Ticket ticket,
             UUID jobId,
+            int totalFiles,
+            int processedFiles,
             int totalChunks
     ) {
 
         IndexingJob job = findJob(jobId);
 
-        job.setTotalChunks(totalChunks);
-        job.setProcessedChunks(0);
-
-        return indexingJobRepository.save(job);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public IndexingJob markCompleted(
-            UUID jobId,
-            int totalFiles,
-            int totalChunks,
-            int processedChunks
-    ) {
-
-        IndexingJob job = findJob(jobId);
-
+        writer.lock(ticket);
         job.setTotalFiles(totalFiles);
-        job.setProcessedFiles(totalFiles);
+        job.setProcessedFiles(processedFiles);
         job.setTotalChunks(totalChunks);
-        job.setProcessedChunks(processedChunks);
+        job.setProcessedChunks(totalChunks);
 
         job.setStatus(IndexingService.STATUS_COMPLETED);
         job.setCompletedAt(OffsetDateTime.now());
@@ -84,15 +71,12 @@ public class IndexingJobStateService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public IndexingJob markFailed(
-            UUID jobId,
-            Exception exception
-    ) {
+    public IndexingJob markFailed(UUID jobId) {
 
         IndexingJob job = findJob(jobId);
 
         job.setStatus(IndexingService.STATUS_FAILED);
-        job.setErrorMessage(buildErrorMessage(exception));
+        job.setErrorMessage(IndexingJob.FAILURE_MESSAGE);
         job.setCompletedAt(OffsetDateTime.now());
 
         return indexingJobRepository.save(job);
@@ -108,18 +92,4 @@ public class IndexingJobStateService {
                 );
     }
 
-    private String buildErrorMessage(
-            Exception exception
-    ) {
-
-        String message = exception.getMessage();
-
-        if (message == null || message.isBlank()) {
-            return exception.getClass().getSimpleName();
-        }
-
-        return exception.getClass().getSimpleName()
-                + ": "
-                + message;
-    }
 }

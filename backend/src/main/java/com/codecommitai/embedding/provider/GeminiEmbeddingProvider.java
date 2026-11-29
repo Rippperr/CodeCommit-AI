@@ -1,5 +1,6 @@
 package com.codecommitai.embedding.provider;
 
+import com.codecommitai.embedding.entity.Embedding;
 import com.google.genai.Client;
 import com.google.genai.errors.ClientException;
 import com.google.genai.types.EmbedContentConfig;
@@ -57,9 +58,9 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
             );
         }
 
-        if (dimensions <= 0) {
+        if (dimensions != Embedding.STORAGE_DIMENSIONS) {
             throw new IllegalArgumentException(
-                    "Embedding dimensions must be greater than zero"
+                    "Configured embedding dimensions must match database vector(" + Embedding.STORAGE_DIMENSIONS + ")"
             );
         }
 

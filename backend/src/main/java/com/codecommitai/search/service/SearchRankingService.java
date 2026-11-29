@@ -49,7 +49,10 @@ public class SearchRankingService {
                         Comparator.comparing(
                                 SearchResult::score,
                                 Comparator.reverseOrder()
-                        )
+                        ).thenComparing(SearchResult::exactSymbolMatch, Comparator.reverseOrder())
+                         .thenComparing(SearchResult::semanticScore, Comparator.nullsLast(Comparator.reverseOrder()))
+                         .thenComparing(SearchResult::filePath, Comparator.nullsLast(Comparator.naturalOrder()))
+                         .thenComparing(SearchResult::chunkIndex, Comparator.nullsLast(Comparator.naturalOrder()))
                 )
                 .toList();
     }
@@ -99,9 +102,10 @@ public class SearchRankingService {
                 result.startLine(),
                 result.endLine(),
                 result.content(),
-                score,
+                result.exactSymbolMatch() ? 1.0 : score,
                 result.keywordScore(),
-                result.semanticScore()
+                result.semanticScore(),
+                result.exactSymbolMatch()
         );
     }
 

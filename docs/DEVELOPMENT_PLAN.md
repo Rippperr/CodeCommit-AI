@@ -1,4 +1,25 @@
-\# CodeCommit AI — Development Plan
+# CodeCommit AI — Development Plan
+
+## Milestones A and B checkpoint
+
+Milestone A covers source-aligned Java chunking, isolated integration tests, atomic per-file publication, writer coordination and resumable Java upgrades. V4 was verified against populated V3 tables in a disposable cluster. The development database remains at the recorded V3 checkpoint.
+
+Milestone B covers prompt-backed citations and bounded context (M3–M4), structural ranking and related chunks (M5), compatible single-query vector retrieval (M6 and L2), and API validation with sanitized errors (M9). Search and chat are implemented. The phases below retain the broader product roadmap, including frontend, authentication, ownership authorization, dependency and impact analysis, and deployment.
+
+The latest manual clean offline run passed 184 tests with zero failures, errors or skips. A subsequent focused offline run passed 34 tests, shut down within Surefire's exit deadline, and removed its private cluster directory. The disposable cluster disables disk syncing to avoid the slow shutdown checkpoint. Integration tests verify database transaction behavior and atomic visibility during concurrent publication. Crash recovery and storage durability need a durable deployment environment.
+
+Backend integration tests initialize a private PostgreSQL cluster under Maven's test output, enable pgvector on its loopback connection, and run Flyway there. The fixture supplies its own random password and port and shuts down the cluster after the suite. Database-backed tests use seeded repositories and deterministic provider doubles. A missing database fixture fails closed. The suite requires local PostgreSQL server tools and a matching pgvector installation; set `TEST_PG_BIN` to the binaries directory when necessary. On Windows the default is PostgreSQL 18 under Program Files. On Unix run as a user permitted to run initdb.
+
+From `backend`, use the cached Maven wrapper and dependencies to run the suite offline. On this workstation the cached Mockito startup agent also avoids dynamic JVM attachment.
+
+```powershell
+$agent = Join-Path $HOME '.m2/repository/org/mockito/mockito-core/5.20.0/mockito-core-5.20.0.jar'
+.\mvnw.cmd -o "-DargLine=-javaagent:$agent" test
+```
+
+The optional `LiveEmbeddingSmokeIT` uses synthetic text and has no database dependency. It requires both explicit test selection and `CODECOMMIT_LIVE_GEMINI_SMOKE=true`, plus a separately supplied Gemini model and API key. Normal verification uses the provider doubles.
+
+The upgrade release gate is an explicitly approved Java-only preflight on the intended repository, reconciliation of fallback and unverifiable files, and an approved canary with a restorable baseline. The development database still requires separate approval for migration and upgrade. Authentication and repository authorization remain prerequisites for exposing the application.
 
 
 
@@ -1900,7 +1921,7 @@ Implement:
 
 
 
-POST /api/v1/repositories/{id}/ask
+POST /api/v1/repositories/{id}/chat
 
 
 

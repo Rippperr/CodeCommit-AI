@@ -1,5 +1,6 @@
 package com.codecommitai.search.controller;
 
+import com.codecommitai.exception.InvalidRequestException;
 import com.codecommitai.embedding.dto.VectorSearchResult;
 import com.codecommitai.search.dto.SearchResult;
 import com.codecommitai.search.service.HybridSearchService;
@@ -42,6 +43,11 @@ public class SearchController {
             @RequestParam(defaultValue = "10") int limit
     ) {
 
+        if (query == null || query.isBlank() || query.trim().length() > KeywordSearchService.MAX_QUERY_LENGTH
+                || limit < 1 || limit > 50) {
+            throw new InvalidRequestException("Invalid search query or limit");
+        }
+
         if ("keyword".equalsIgnoreCase(type)) {
 
             List<SearchResult> results =
@@ -78,8 +84,8 @@ public class SearchController {
             return ResponseEntity.ok(results);
         }
 
-        throw new IllegalArgumentException(
-                "Unsupported search type: " + type
+        throw new InvalidRequestException(
+                "Unsupported search type"
         );
     }
 }

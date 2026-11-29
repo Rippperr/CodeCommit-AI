@@ -2,6 +2,11 @@
 package com.codecommitai.ai.controller;
 
 import com.codecommitai.ai.service.ChatService;
+import com.codecommitai.search.controller.SearchController;
+import com.codecommitai.search.service.HybridSearchService;
+import com.codecommitai.search.service.KeywordSearchService;
+import com.codecommitai.search.service.SemanticSearchService;
+import java.util.UUID;
 import com.codecommitai.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +20,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(ChatController.class)
+@WebMvcTest({ChatController.class, SearchController.class})
 @Import(GlobalExceptionHandler.class)
 class ChatControllerHttpTest {
 
@@ -24,6 +29,38 @@ class ChatControllerHttpTest {
 
     @MockitoBean
     private ChatService chatService;
+
+    @MockitoBean KeywordSearchService keyword;
+    @MockitoBean SemanticSearchService semantic;
+    @MockitoBean HybridSearchService hybrid;
+
+    @Test
+    void rejectsOversizedQuestion() throws Exception {
+        mockMvc.perform(post("/api/v1/repositories/{id}/chat", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"" + "x".repeat(4001) + "\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(chatService);
+    }
+
+    @Test
+    void rejectsInvalidSearchModeWithoutEchoingIt() throws Exception {
+        mockMvc.perform(post("/api/v1/repositories/{id}/search", UUID.randomUUID())
+                        .param("query", "example").param("type", "SYNTHETIC_SECRET"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SYNTHETIC_SECRET"))));
+        verifyNoInteractions(keyword, semantic, hybrid);
+    }
+
+    @Test
+    void providerArgumentFailureIsASanitizedServerError() throws Exception {
+        when(chatService.chat(any(), anyString())).thenThrow(new IllegalArgumentException("provider token=SYNTHETIC_SECRET"));
+        mockMvc.perform(post("/api/v1/repositories/{id}/chat", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"Explain\"}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value("Request could not be completed"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SYNTHETIC_SECRET"))));
+    }
 
     @Test
     void chat_shouldRejectBlankQuestion() throws Exception {

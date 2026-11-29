@@ -1,5 +1,6 @@
 package com.codecommitai.embedding.controller;
 
+import com.codecommitai.exception.InvalidRequestException;
 import com.codecommitai.embedding.dto.VectorSearchResult;
 import com.codecommitai.embedding.provider.EmbeddingProvider;
 import com.codecommitai.embedding.service.VectorSearchService;
@@ -37,21 +38,21 @@ public class VectorSearchController {
 
         if (query == null || query.isBlank()) {
 
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Query cannot be blank"
             );
         }
 
         if (limit <= 0) {
 
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Limit must be greater than zero"
             );
         }
 
         if (limit > MAX_LIMIT) {
 
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Limit cannot be greater than "
                             + MAX_LIMIT
             );

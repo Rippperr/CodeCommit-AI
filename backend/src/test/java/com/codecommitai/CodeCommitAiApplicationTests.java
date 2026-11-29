@@ -1,10 +1,9 @@
 package com.codecommitai;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.codecommitai.support.PostgresIntegrationTest;
 
-@SpringBootTest
-class CodeCommitAiApplicationTests {
+class CodeCommitAiApplicationTests extends PostgresIntegrationTest {
 
     @Test
     void contextLoads() {

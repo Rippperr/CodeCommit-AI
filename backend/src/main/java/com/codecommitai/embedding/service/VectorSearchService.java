@@ -1,16 +1,12 @@
 package com.codecommitai.embedding.service;
 
-import com.codecommitai.codechunk.entity.CodeChunk;
 import com.codecommitai.embedding.dto.VectorSearchResult;
 import com.codecommitai.embedding.entity.Embedding;
 import com.codecommitai.embedding.provider.EmbeddingProvider;
-import com.codecommitai.embedding.repository.EmbeddingRepository;
 import com.codecommitai.embedding.repository.VectorSearchRepository;
-import com.codecommitai.repositoryfile.entity.RepositoryFile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,16 +16,13 @@ public class VectorSearchService {
     private static final int MAX_SEARCH_LIMIT = 50;
 
     private final VectorSearchRepository vectorSearchRepository;
-    private final EmbeddingRepository embeddingRepository;
     private final EmbeddingProvider embeddingProvider;
 
     public VectorSearchService(
             VectorSearchRepository vectorSearchRepository,
-            EmbeddingRepository embeddingRepository,
             EmbeddingProvider embeddingProvider
     ) {
         this.vectorSearchRepository = vectorSearchRepository;
-        this.embeddingRepository = embeddingRepository;
         this.embeddingProvider = embeddingProvider;
     }
 
@@ -41,40 +34,8 @@ public class VectorSearchService {
 
         validateQuery(queryVector, limit);
 
-        String queryVectorString =
-                toVectorString(queryVector);
-
-        List<UUID> embeddingIds =
-                vectorSearchRepository.findNearestEmbeddingIds(
-                        queryVectorString,
-                        limit
-                );
-
-        List<VectorSearchResult> results =
-                new ArrayList<>();
-
-        for (UUID embeddingId : embeddingIds) {
-
-            embeddingRepository
-                    .findById(embeddingId)
-                    .ifPresent(embedding -> {
-
-                        Double distance =
-                                vectorSearchRepository.calculateDistance(
-                                        embeddingId,
-                                        queryVectorString
-                                );
-
-                        results.add(
-                                toResult(
-                                        embedding,
-                                        distance
-                                )
-                        );
-                    });
-        }
-
-        return results;
+        return vectorSearchRepository.search(toVectorString(queryVector), embeddingProvider.getModelName(),
+                queryVector.length, limit);
     }
 
     @Transactional(readOnly = true)
@@ -87,63 +48,8 @@ public class VectorSearchService {
         validateRepositoryId(repositoryId);
         validateQuery(queryVector, limit);
 
-        String queryVectorString =
-                toVectorString(queryVector);
-
-        List<UUID> embeddingIds =
-                vectorSearchRepository.findNearestEmbeddingIdsByRepository(
-                        repositoryId,
-                        queryVectorString,
-                        limit
-                );
-
-        List<VectorSearchResult> results =
-                new ArrayList<>();
-
-        for (UUID embeddingId : embeddingIds) {
-
-            embeddingRepository
-                    .findById(embeddingId)
-                    .ifPresent(embedding -> {
-
-                        Double distance =
-                                vectorSearchRepository.calculateDistance(
-                                        embeddingId,
-                                        queryVectorString
-                                );
-
-                        results.add(
-                                toResult(
-                                        embedding,
-                                        distance
-                                )
-                        );
-                    });
-        }
-
-        return results;
-    }
-
-    private VectorSearchResult toResult(
-            Embedding embedding,
-            Double distance
-    ) {
-
-        CodeChunk chunk =
-                embedding.getCodeChunk();
-
-        RepositoryFile file =
-                chunk.getRepositoryFile();
-
-        return new VectorSearchResult(
-                file.getPath(),
-                file.getFileName(),
-                chunk.getChunkIndex(),
-                chunk.getStartLine(),
-                chunk.getEndLine(),
-                chunk.getContent(),
-                distance
-        );
+        return vectorSearchRepository.searchByRepository(repositoryId, toVectorString(queryVector),
+                embeddingProvider.getModelName(), queryVector.length, limit);
     }
 
     private void validateRepositoryId(
@@ -173,6 +79,10 @@ public class VectorSearchService {
 
         int expectedDimensions =
                 embeddingProvider.getDimensions();
+
+        if (expectedDimensions != Embedding.STORAGE_DIMENSIONS) {
+            throw new IllegalStateException("Embedding dimensions incompatible with database storage");
+        }
 
         if (queryVector.length != expectedDimensions) {
 

@@ -269,7 +269,7 @@ class SearchControllerTest {
                 );
 
         assertEquals(
-                "Unsupported search type: unknown",
+                "Unsupported search type",
                 exception.getMessage()
         );
 

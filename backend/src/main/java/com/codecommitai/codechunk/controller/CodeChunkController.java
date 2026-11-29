@@ -1,6 +1,6 @@
 package com.codecommitai.codechunk.controller;
 
-import com.codecommitai.codechunk.service.CodeChunkService;
+import com.codecommitai.codechunk.service.IndexMaintenance;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,12 +11,18 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public class CodeChunkController {
 
-    private final CodeChunkService codeChunkService;
+    private final IndexMaintenance codeChunkService;
 
     public CodeChunkController(
-            CodeChunkService codeChunkService
+            IndexMaintenance codeChunkService
     ) {
         this.codeChunkService = codeChunkService;
+    }
+
+    @PostMapping("/repositories/{repositoryId}/java-upgrade")
+    public java.util.List<IndexMaintenance.Preview> upgradeJava(@PathVariable UUID repositoryId,
+            @RequestParam(defaultValue = "true") boolean dryRun) {
+        return codeChunkService.upgradeJava(repositoryId, dryRun);
     }
 
     @PostMapping("/files/{repositoryFileId}/chunks")

@@ -1,15 +1,10 @@
 package com.codecommitai.indexing.service;
 
-import com.codecommitai.codechunk.entity.CodeChunk;
-import com.codecommitai.codechunk.service.CodeChunkService;
-import com.codecommitai.embedding.service.EmbeddingService;
+import com.codecommitai.codechunk.service.FilePublication;
 import com.codecommitai.indexing.entity.IndexingJob;
 import com.codecommitai.indexing.repository.IndexingJobRepository;
-import com.codecommitai.repository.dto.RepositoryFileChangeSet;
 import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.repository.RepositoryRepository;
-import com.codecommitai.repositoryfile.entity.RepositoryFile;
-import com.codecommitai.repositoryfile.repository.RepositoryFileRepository;
 import com.codecommitai.repositoryfile.service.RepositoryFileContentService;
 import com.codecommitai.repositoryfile.service.RepositoryFileService;
 import org.springframework.stereotype.Service;
@@ -28,31 +23,20 @@ public class IndexingService {
     public static final String STATUS_FAILED = "FAILED";
 
     private final RepositoryRepository repositoryRepository;
-    private final RepositoryFileRepository repositoryFileRepository;
     private final IndexingJobRepository indexingJobRepository;
     private final RepositoryFileService repositoryFileService;
-    private final RepositoryFileContentService repositoryFileContentService;
-    private final CodeChunkService codeChunkService;
-    private final EmbeddingService embeddingService;
+    private final RepositoryFileContentService contentService;
+    private final FilePublication publication;
     private final IndexingJobStateService jobStateService;
 
-    public IndexingService(
-            RepositoryRepository repositoryRepository,
-            RepositoryFileRepository repositoryFileRepository,
-            IndexingJobRepository indexingJobRepository,
-            RepositoryFileService repositoryFileService,
-            RepositoryFileContentService repositoryFileContentService,
-            CodeChunkService codeChunkService,
-            EmbeddingService embeddingService,
-            IndexingJobStateService jobStateService
-    ) {
+    public IndexingService(RepositoryRepository repositoryRepository, IndexingJobRepository indexingJobRepository,
+                           RepositoryFileService repositoryFileService, RepositoryFileContentService contentService,
+                           FilePublication publication, IndexingJobStateService jobStateService) {
         this.repositoryRepository = repositoryRepository;
-        this.repositoryFileRepository = repositoryFileRepository;
         this.indexingJobRepository = indexingJobRepository;
         this.repositoryFileService = repositoryFileService;
-        this.repositoryFileContentService = repositoryFileContentService;
-        this.codeChunkService = codeChunkService;
-        this.embeddingService = embeddingService;
+        this.contentService = contentService;
+        this.publication = publication;
         this.jobStateService = jobStateService;
     }
 
@@ -81,135 +65,29 @@ public class IndexingService {
 
     public IndexingJob executeIndexing(UUID jobId) {
 
-        IndexingJob job = getJob(jobId);
-
-        jobStateService.markRunning(jobId);
-
+        var ticket = jobStateService.claim(jobId);
         try {
+            var changes = repositoryFileService.discoverFilesWithChanges(ticket.repositoryId());
+            var changed = new ArrayList<>(changes.newFiles());
+            changed.addAll(changes.modifiedFiles());
+            jobStateService.updateFileProgress(jobId, changes.totalFiles());
 
-            UUID repositoryId =
-                    job.getRepository().getId();
-
-            /*
-             * Discover the current GitHub state.
-             *
-             * githubSha remains the SHA of the last successfully
-             * indexed version.
-             *
-             * New GitHub SHAs are stored only in pendingGithubSha.
-             */
-            RepositoryFileChangeSet changeSet =
-                    repositoryFileService
-                            .discoverFilesWithChanges(repositoryId);
-
-            List<RepositoryFile> filesToProcess =
-                    new ArrayList<>();
-
-            filesToProcess.addAll(changeSet.newFiles());
-            filesToProcess.addAll(changeSet.modifiedFiles());
-
-            int totalFiles =
-                    changeSet.totalFiles();
-
-            jobStateService.updateFileProgress(
-                    jobId,
-                    totalFiles
-            );
-
-            /*
-             * Delete repository files that disappeared from GitHub.
-             *
-             * Database cascade relationships handle the associated
-             * chunks/embeddings according to the configured schema.
-             */
-            for (RepositoryFile deletedFile :
-                    changeSet.deletedFiles()) {
-
-                repositoryFileRepository.delete(deletedFile);
+            // Confirm every required blob before publishing changes or calculating destructive effects.
+            var sources = new ArrayList<String>(changed.size());
+            for (var file : changed) {
+                sources.add(contentService.download(file.getRepository(), file.getPendingGithubSha()));
             }
-
-            repositoryFileRepository.flush();
-
-            /*
-             * Download content using pendingGithubSha.
-             */
-            if (!filesToProcess.isEmpty()) {
-
-                repositoryFileContentService.downloadContents(
-                        repositoryId,
-                        filesToProcess
-                );
+            int count = 0;
+            for (int i = 0; i < changed.size(); i++) {
+                var file = changed.get(i);
+                var prepared = publication.prepare(file, sources.get(i), file.getPendingGithubSha());
+                count += publication.publish(ticket, prepared);
             }
-
-            /*
-             * Recreate chunks for every new/modified file.
-             */
-            int totalChunks = 0;
-
-            for (RepositoryFile file :
-                    filesToProcess) {
-
-                totalChunks +=
-                        codeChunkService.chunkFile(
-                                file.getId()
-                        );
-            }
-
-            jobStateService.updateChunkProgress(
-                    jobId,
-                    totalChunks
-            );
-
-            /*
-             * Generate embeddings for the newly created chunks.
-             */
-            int embeddingsGenerated = 0;
-
-            for (RepositoryFile file :
-                    filesToProcess) {
-
-                List<CodeChunk> chunks =
-                        codeChunkService.getChunksForFile(
-                                file.getId()
-                        );
-
-                for (CodeChunk chunk : chunks) {
-
-                    embeddingService.generateForChunk(
-                            chunk.getId()
-                    );
-
-                    embeddingsGenerated++;
-                }
-            }
-
-            /*
-             * CRITICAL:
-             *
-             * Only after content download, chunking and embedding
-             * generation have all succeeded do we commit the newly
-             * discovered GitHub SHAs.
-             *
-             * If anything above fails, githubSha remains unchanged
-             * and the next indexing run will retry the file.
-             */
-            repositoryFileService.markFilesAsIndexed(
-                    filesToProcess
-            );
-
-            return jobStateService.markCompleted(
-                    jobId,
-                    totalFiles,
-                    totalChunks,
-                    embeddingsGenerated
-            );
-
+            publication.deleteMissing(ticket, changes.deletedFiles());
+            return jobStateService.markCompleted(ticket, jobId, changes.totalFiles(), changed.size(), count);
         } catch (Exception exception) {
 
-            jobStateService.markFailed(
-                    jobId,
-                    exception
-            );
+            jobStateService.markFailed(jobId);
 
             throw exception;
         }

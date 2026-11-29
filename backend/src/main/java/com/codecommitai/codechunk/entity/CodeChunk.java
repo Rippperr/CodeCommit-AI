@@ -1,3 +1,4 @@
+
 package com.codecommitai.codechunk.entity;
 
 import com.codecommitai.repositoryfile.entity.RepositoryFile;
@@ -16,6 +17,16 @@ import java.util.UUID;
                                 "repository_file_id",
                                 "chunk_index"
                         }
+                )
+        },
+        indexes = {
+                @Index(
+                        name = "idx_code_chunks_qualified_name",
+                        columnList = "qualified_name"
+                ),
+                @Index(
+                        name = "idx_code_chunks_chunk_type",
+                        columnList = "chunk_type"
                 )
         }
 )
@@ -57,6 +68,24 @@ public class CodeChunk {
     @Column(name = "token_count")
     private Integer tokenCount;
 
+    @Column(name = "chunk_type", length = 50)
+    private String chunkType;
+
+    @Column(name = "symbol_name", length = 255)
+    private String symbolName;
+
+    @Column(name = "parent_symbol", length = 500)
+    private String parentSymbol;
+
+    @Column(name = "qualified_name", length = 1000)
+    private String qualifiedName;
+
+    @Column(
+            name = "segment_index",
+            nullable = false
+    )
+    private Integer segmentIndex = 0;
+
     @Column(
             name = "created_at",
             nullable = false
@@ -66,6 +95,10 @@ public class CodeChunk {
     @PrePersist
     protected void onCreate() {
         createdAt = OffsetDateTime.now();
+
+        if (segmentIndex == null) {
+            segmentIndex = 0;
+        }
     }
 
     public UUID getId() {
@@ -118,6 +151,46 @@ public class CodeChunk {
 
     public void setTokenCount(Integer tokenCount) {
         this.tokenCount = tokenCount;
+    }
+
+    public String getChunkType() {
+        return chunkType;
+    }
+
+    public void setChunkType(String chunkType) {
+        this.chunkType = chunkType;
+    }
+
+    public String getSymbolName() {
+        return symbolName;
+    }
+
+    public void setSymbolName(String symbolName) {
+        this.symbolName = symbolName;
+    }
+
+    public String getParentSymbol() {
+        return parentSymbol;
+    }
+
+    public void setParentSymbol(String parentSymbol) {
+        this.parentSymbol = parentSymbol;
+    }
+
+    public String getQualifiedName() {
+        return qualifiedName;
+    }
+
+    public void setQualifiedName(String qualifiedName) {
+        this.qualifiedName = qualifiedName;
+    }
+
+    public Integer getSegmentIndex() {
+        return segmentIndex;
+    }
+
+    public void setSegmentIndex(Integer segmentIndex) {
+        this.segmentIndex = segmentIndex;
     }
 
     public OffsetDateTime getCreatedAt() {

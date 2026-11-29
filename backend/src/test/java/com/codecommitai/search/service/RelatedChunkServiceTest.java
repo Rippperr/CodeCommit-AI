@@ -70,11 +70,7 @@ class RelatedChunkServiceTest {
         )).thenReturn(Optional.of(file));
 
         when(codeChunkRepository
-                .findAllByRepositoryFileIdAndChunkIndexBetweenOrderByChunkIndex(
-                        fileId,
-                        1,
-                        3
-                )).thenReturn(neighboringChunks);
+                .findRelatedChunks(fileId, 2, original.content())).thenReturn(neighboringChunks);
 
         List<SearchResult> results = relatedChunkService.expand(
                 repositoryId,
@@ -134,11 +130,7 @@ class RelatedChunkServiceTest {
         )).thenReturn(Optional.of(file));
 
         when(codeChunkRepository
-                .findAllByRepositoryFileIdAndChunkIndexBetweenOrderByChunkIndex(
-                        fileId,
-                        0,
-                        1
-                )).thenReturn(chunks);
+                .findRelatedChunks(fileId, 0, original.content())).thenReturn(chunks);
 
         List<SearchResult> results = relatedChunkService.expand(
                 repositoryId,
@@ -187,22 +179,14 @@ class RelatedChunkServiceTest {
         )).thenReturn(Optional.of(file));
 
         when(codeChunkRepository
-                .findAllByRepositoryFileIdAndChunkIndexBetweenOrderByChunkIndex(
-                        fileId,
-                        1,
-                        3
-                )).thenReturn(List.of(
+                .findRelatedChunks(fileId, 2, first.content())).thenReturn(List.of(
                         createChunk(file, 1, 101, 200, "Chunk one"),
                         createChunk(file, 2, 201, 300, "Chunk two"),
                         createChunk(file, 3, 291, 390, "Chunk three")
                 ));
 
         when(codeChunkRepository
-                .findAllByRepositoryFileIdAndChunkIndexBetweenOrderByChunkIndex(
-                        fileId,
-                        2,
-                        4
-                )).thenReturn(List.of(
+                .findRelatedChunks(fileId, 3, second.content())).thenReturn(List.of(
                         createChunk(file, 2, 201, 300, "Chunk two"),
                         createChunk(file, 3, 291, 390, "Chunk three"),
                         createChunk(file, 4, 381, 450, "Chunk four")

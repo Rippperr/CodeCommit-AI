@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 public record GitHubTreeResponse(
         String sha,
         TreeEntry[] tree,
-        boolean truncated
+        Boolean truncated
 ) {
 
     public record TreeEntry(

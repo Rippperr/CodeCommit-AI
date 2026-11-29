@@ -1,6 +1,7 @@
 
 package com.codecommitai.ai.service;
 
+import com.codecommitai.ai.dto.SourceReference;
 import com.codecommitai.search.dto.SearchResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,7 @@ class CodebasePromptBuilderTest {
         String prompt = result.prompt();
 
         assertTrue(prompt.contains("src/main/java/IndexingService.java"));
-        assertTrue(prompt.contains("lines 10-25"));
+        assertTrue(prompt.contains("lines 10-10"));
         assertTrue(prompt.contains("public class IndexingService {}"));
 
         assertEquals(1, result.sources().size());
@@ -63,7 +64,7 @@ class CodebasePromptBuilderTest {
                 result.sources().get(0).filePath()
         );
         assertEquals(10, result.sources().get(0).startLine());
-        assertEquals(25, result.sources().get(0).endLine());
+        assertEquals(10, result.sources().get(0).endLine());
     }
 
     @Test
@@ -94,7 +95,7 @@ class CodebasePromptBuilderTest {
                     1,
                     10,
                     "UNIQUE_CODE_CHUNK_" + i,
-                    0.9,
+                    0.9 - i * 0.01,
                     0.8,
                     0.7
             ));
@@ -120,7 +121,7 @@ class CodebasePromptBuilderTest {
     }
 
     @Test
-    void buildPrompt_shouldPrioritizeProductionCodeOverTestCode() {
+    void buildPrompt_shouldPrioritizeProductionCodeOnEqualScores() {
         SearchResult testResult = new SearchResult(
                 "backend/src/test/java/HybridSearchServiceTest.java",
                 "HybridSearchServiceTest.java",
@@ -128,7 +129,7 @@ class CodebasePromptBuilderTest {
                 1,
                 100,
                 "TEST_CODE_MARKER",
-                0.95,
+                0.90,
                 0.90,
                 0.85
         );
@@ -271,7 +272,7 @@ class CodebasePromptBuilderTest {
                 "Identical code content should not be repeated in the prompt"
         );
 
-        assertEquals(2, result.sources().size());
+        assertEquals(List.of(new SourceReference(firstChunk.filePath(), 1, 1, "S1")), result.sources());
     }
 
     @Test
@@ -327,7 +328,9 @@ class CodebasePromptBuilderTest {
 
         assertEquals(1, countCompleteLineOccurrences(prompt, "LINE_4"));
         assertEquals(1, countCompleteLineOccurrences(prompt, "LINE_5"));
-        assertEquals(2, result.sources().size());
+        assertEquals(new SourceReference(secondChunk.filePath(), 6, 8, "S2"), result.sources().get(1));
+        assertTrue(prompt.contains("--- SOURCE [S2] ---\nFile: " + secondChunk.filePath()
+                + "\nlines 6-8\nCode:\nLINE_6\nLINE_7\nLINE_8"));
     }
 
     @Test
@@ -412,6 +415,69 @@ class CodebasePromptBuilderTest {
                 result.sources().size(),
                 "All three source references should be preserved"
         );
+    }
+
+    @Test
+    void omittedCandidatesHaveNoReferencesAndTiesHaveStableIds() {
+        var first = chunk("A.java", 0, 10, 12, "one\ntwo\nthree");
+        var contained = chunk("A.java", 1, 11, 12, "two\nthree");
+        var duplicate = chunk("B.java", 0, 70, 72, first.content());
+        var oversized = chunk("C.java", 0, 1, 1, "x".repeat(8001));
+        var last = chunk("D.java", 0, 5, 5, "last");
+        var candidates = List.of(oversized, contained, last, duplicate, first);
+        var result = promptBuilder.buildPrompt("Explain", candidates);
+        assertEquals(result, promptBuilder.buildPrompt("Explain", candidates.reversed()));
+        assertEquals(List.of(new SourceReference("A.java", 10, 12, "S1"),
+                new SourceReference("D.java", 5, 5, "S2")), result.sources());
+        assertFalse(result.prompt().contains("B.java"));
+        assertFalse(result.prompt().contains("C.java"));
+        assertFalse(result.prompt().contains("--- SOURCE [S3]"));
+        assertEquals(1, countCompleteLineOccurrences(result.prompt(), "two"));
+    }
+
+    @Test
+    void largeHighlyRankedMethodSurvivesNeighborReservationAndUnusedBudgetReturnsToOriginals() {
+        String method = "void validate() {\n    // " + "m".repeat(5500) + "\n}";
+        var strongest = new SearchResult("ValidatorTest.java", "ValidatorTest.java", 0, 20, 22,
+                method, 1.0, null, null);
+        var deferred = chunk("Other.java", 0, 1, 1, "d".repeat(2000));
+        var neighbor = new SearchResult("ValidatorTest.java", "ValidatorTest.java", 1, 23, 23,
+                "void helper() {}", 0.0, null, null);
+        var result = promptBuilder.buildPrompt("Explain", List.of(deferred, neighbor, strongest));
+        assertEquals(List.of(new SourceReference("ValidatorTest.java", 20, 22, "S1"),
+                new SourceReference("ValidatorTest.java", 23, 23, "S2"),
+                new SourceReference("Other.java", 1, 1, "S3")), result.sources());
+        assertTrue(result.prompt().contains(method));
+        assertTrue(result.prompt().contains(deferred.content()));
+    }
+
+    @Test
+    void oversizedOverlappingChunkUsesOnlyWholeLinesWithinRemainingBudget() {
+        String first = "a".repeat(4995) + "\nlast";
+        String fitting = "b".repeat(3000);
+        var top = chunk("A.java", 0, 50, 51, first);
+        var next = chunk("A.java", 1, 51, 53, "last\r\n" + fitting + "\r\nMUST_BE_OMITTED");
+        var result = promptBuilder.buildPrompt("Explain", List.of(next, top,
+                chunk("B.java", 0, 1, 1, "EXTRA")));
+        assertEquals(List.of(new SourceReference("A.java", 50, 51, "S1"),
+                new SourceReference("A.java", 52, 52, "S2")), result.sources());
+        assertTrue(result.prompt().contains("lines 52-52\nCode:\n" + fitting + "\n"));
+        assertFalse(result.prompt().contains("MUST_BE_OMITTED"));
+        assertFalse(result.prompt().contains("EXTRA"));
+        assertEquals(1, countCompleteLineOccurrences(result.prompt(), "last"));
+    }
+
+    @Test
+    void skipsUnrepresentableLineButKeepsFollowingSourceAlignedEvidence() {
+        var candidate = chunk("A.java", 0, 90, 92, "a".repeat(8001) + "\nvalidate();\nreturn;");
+        var result = promptBuilder.buildPrompt("Explain", List.of(candidate));
+        assertEquals(List.of(new SourceReference("A.java", 91, 92, "S1")), result.sources());
+        assertTrue(result.prompt().contains("lines 91-92\nCode:\nvalidate();\nreturn;"));
+        assertFalse(result.prompt().contains("aaaa"));
+    }
+
+    private SearchResult chunk(String path, int index, int start, int end, String content) {
+        return new SearchResult(path, path, index, start, end, content, 0.9, 0.9, 0.9);
     }
 
     private long countCompleteLineOccurrences(String text, String target) {

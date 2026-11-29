@@ -4,6 +4,8 @@ import com.google.genai.Client;
 import com.google.genai.types.ContentEmbedding;
 import com.google.genai.types.EmbedContentResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.stream.IntStream;
@@ -78,8 +80,9 @@ class GeminiEmbeddingProviderTest {
         );
     }
 
-    @Test
-    void constructorShouldRejectInvalidDimensions() {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 768, 3072})
+    void constructorShouldRejectInvalidDimensions(int configured) {
         Client client = Client.builder()
                 .apiKey("test-key")
                 .build();
@@ -90,12 +93,12 @@ class GeminiEmbeddingProviderTest {
                         () -> new GeminiEmbeddingProvider(
                                 client,
                                 "gemini-embedding-2",
-                                0
+                                configured
                         )
                 );
 
         assertEquals(
-                "Embedding dimensions must be greater than zero",
+                "Configured embedding dimensions must match database vector(1536)",
                 exception.getMessage()
         );
     }

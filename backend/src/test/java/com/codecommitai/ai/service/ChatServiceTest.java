@@ -9,6 +9,8 @@ import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.RelatedChunkService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -44,6 +46,29 @@ class ChatServiceTest {
                 promptBuilder,
                 textGenerationProvider
         );
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {499, 500, 501, 4000})
+    void boundsOnlyRetrieval(int length) {
+        String question = "a".repeat(length);
+        var repo = UUID.randomUUID();
+        when(promptBuilder.buildPrompt(eq(question), anyList())).thenReturn(
+                new PromptBuildResult(question, List.of(new SourceReference("A", 1, 1, "S1"))));
+        when(textGenerationProvider.generateText(question)).thenReturn("answer [S1]");
+        chatService.chat(repo, question);
+        verify(hybridSearchService).search(repo, question.substring(0, Math.min(500, length)), 10);
+        verify(textGenerationProvider).generateText(question);
+    }
+
+    @Test
+    void retrievalPrefixKeepsSupplementaryCharactersIntact() {
+        UUID repo = UUID.randomUUID();
+        String prefix = "x".repeat(499);
+        String question = prefix + Character.toString(0x1F600) + "?";
+        when(promptBuilder.buildPrompt(eq(question), anyList())).thenReturn(new PromptBuildResult(question, List.of()));
+        chatService.chat(repo, question);
+        verify(hybridSearchService).search(repo, prefix, 10);
     }
 
     @Test
@@ -173,7 +198,7 @@ class ChatServiceTest {
         String prompt = "Prompt with no retrieved code";
 
         String answer =
-                "I could not find relevant code to answer this confidently.";
+                "Insufficient repository evidence to answer this question.";
 
         PromptBuildResult promptBuildResult =
                 new PromptBuildResult(prompt, List.of());
@@ -193,9 +218,6 @@ class ChatServiceTest {
                 question,
                 List.of()
         )).thenReturn(promptBuildResult);
-
-        when(textGenerationProvider.generateText(prompt))
-                .thenReturn(answer);
 
         ChatResponse response =
                 chatService.chat(
@@ -223,7 +245,40 @@ class ChatServiceTest {
                 List.of()
         );
 
-        verify(textGenerationProvider).generateText(prompt);
+        verifyNoInteractions(textGenerationProvider);
+    }
+
+    @Test
+    void chatValidatesGeneratedIdsAgainstTheEvidenceThatSurvivedSelection() {
+        UUID repo = UUID.randomUUID();
+        var service = new ChatService(hybridSearchService, relatedChunkService,
+                new CodebasePromptBuilder(), textGenerationProvider);
+        var results = List.of(
+                new SearchResult("A.java", "A.java", 0, 1, 1, "example", 1.0, null, null),
+                new SearchResult("B.java", "B.java", 0, 1, 1, "example", 0.9, null, null));
+        when(hybridSearchService.search(repo, "Explain", 10)).thenReturn(results);
+        when(relatedChunkService.expand(repo, results)).thenReturn(results);
+        when(textGenerationProvider.generateText(anyString()))
+                .thenReturn("Shown [S1]. Skipped [S2]. Invented [S999999999999999]. Mixed [S1, S2].");
+        var response = service.chat(repo, "Explain");
+        assertEquals("Shown [S1]. Skipped (unverified source). Invented (unverified source). Mixed (unverified source).",
+                response.answer());
+        assertEquals(List.of(new SourceReference("A.java", 1, 1, "S1")), response.sources());
+    }
+
+    @Test
+    void chatSkipsGenerationWhenAllRetrievedEvidenceIsUnusable() {
+        UUID repo = UUID.randomUUID();
+        var service = new ChatService(hybridSearchService, relatedChunkService,
+                new CodebasePromptBuilder(), textGenerationProvider);
+        var results = List.of(new SearchResult("A.java", "A.java", 0, 1, 1,
+                "x".repeat(8001), 1.0, null, null));
+        when(hybridSearchService.search(repo, "Explain", 10)).thenReturn(results);
+        when(relatedChunkService.expand(repo, results)).thenReturn(results);
+        var response = service.chat(repo, "Explain");
+        assertEquals("Insufficient repository evidence to answer this question.", response.answer());
+        assertTrue(response.sources().isEmpty());
+        verifyNoInteractions(textGenerationProvider);
     }
 
     @Test

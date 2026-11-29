@@ -17,8 +17,6 @@ import java.util.UUID;
 @Service
 public class RelatedChunkService {
 
-    private static final int NEIGHBOR_DISTANCE = 1;
-
     private final RepositoryFileRepository repositoryFileRepository;
     private final CodeChunkRepository codeChunkRepository;
 
@@ -61,13 +59,7 @@ public class RelatedChunkService {
             );
         }
 
-        // Find adjacent chunks for each original search result.
-        for (SearchResult result : initialResults) {
-            if (result == null || result.filePath() == null
-                    || result.chunkIndex() == null) {
-                continue;
-            }
-
+        for (SearchResult result : List.copyOf(expandedResults.values())) {
             RepositoryFile repositoryFile =
                     repositoryFileRepository
                             .findByRepositoryIdAndPath(
@@ -80,23 +72,8 @@ public class RelatedChunkService {
                 continue;
             }
 
-            int currentChunkIndex = result.chunkIndex();
-
-            int firstChunkIndex = Math.max(
-                    0,
-                    currentChunkIndex - NEIGHBOR_DISTANCE
-            );
-
-            int lastChunkIndex =
-                    currentChunkIndex + NEIGHBOR_DISTANCE;
-
-            List<CodeChunk> neighboringChunks =
-                    codeChunkRepository
-                            .findAllByRepositoryFileIdAndChunkIndexBetweenOrderByChunkIndex(
-                                    repositoryFile.getId(),
-                                    firstChunkIndex,
-                                    lastChunkIndex
-                            );
+            List<CodeChunk> neighboringChunks = codeChunkRepository.findRelatedChunks(
+                    repositoryFile.getId(), result.chunkIndex(), result.content());
 
             for (CodeChunk chunk : neighboringChunks) {
                 SearchResult neighboringResult =
@@ -109,7 +86,9 @@ public class RelatedChunkService {
                                 chunk.getContent(),
                                 0.0,
                                 null,
-                                null
+                                null,
+                                false,
+                                "METHOD".equals(chunk.getChunkType()) || "CONSTRUCTOR".equals(chunk.getChunkType())
                         );
 
                 expandedResults.putIfAbsent(

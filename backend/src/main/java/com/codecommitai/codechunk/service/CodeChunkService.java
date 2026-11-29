@@ -1,11 +1,16 @@
+
 package com.codecommitai.codechunk.service;
 
 import com.codecommitai.codechunk.entity.CodeChunk;
+import com.codecommitai.codechunk.parser.CodeUnitProcessingService;
+import com.codecommitai.codechunk.parser.JavaSourceParser;
 import com.codecommitai.codechunk.repository.CodeChunkRepository;
 import com.codecommitai.repositoryfile.entity.RepositoryFile;
-import com.codecommitai.repositoryfile.repository.RepositoryFileRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,46 +19,140 @@ import java.util.UUID;
 @Service
 public class CodeChunkService {
 
+    private static final Logger log = LoggerFactory.getLogger(CodeChunkService.class);
     private static final int CHUNK_SIZE = 100;
     private static final int CHUNK_OVERLAP = 10;
 
-    private final RepositoryFileRepository repositoryFileRepository;
     private final CodeChunkRepository codeChunkRepository;
+    private final CodeUnitProcessingService codeUnitProcessingService;
 
     public CodeChunkService(
-            RepositoryFileRepository repositoryFileRepository,
-            CodeChunkRepository codeChunkRepository
+            CodeChunkRepository codeChunkRepository,
+            CodeUnitProcessingService codeUnitProcessingService
     ) {
-        this.repositoryFileRepository = repositoryFileRepository;
         this.codeChunkRepository = codeChunkRepository;
+        this.codeUnitProcessingService = codeUnitProcessingService;
     }
 
-    @Transactional
-    public int chunkFile(UUID repositoryFileId) {
-        RepositoryFile repositoryFile =
-                repositoryFileRepository.findById(repositoryFileId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Repository file not found: " + repositoryFileId
-                                ));
-
+    public List<CodeChunk> prepare(RepositoryFile repositoryFile) {
         if (repositoryFile.getContent() == null
                 || repositoryFile.getContent().isBlank()) {
+
             throw new IllegalStateException(
                     "Repository file has no content: " + repositoryFile.getPath()
             );
         }
 
-        // Remove previously generated chunks so the file can be re-indexed safely.
-        codeChunkRepository.deleteAllByRepositoryFileId(repositoryFileId);
+        List<CodeChunk> chunks = createReplacementChunks(repositoryFile);
+        if (chunks.isEmpty()) {
+            throw new IllegalStateException("No replacement chunks for file: " + repositoryFile.getId());
+        }
 
-        // Force Hibernate to execute the DELETE before inserting chunk_index = 0 again.
+        return chunks;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void replace(RepositoryFile file, List<CodeChunk> chunks) {
+        codeChunkRepository.deleteAllByRepositoryFileId(file.getId());
+
+        // Execute DELETE before inserting chunks with index 0.
         codeChunkRepository.flush();
 
-        List<String> lines = repositoryFile.getContent().lines().toList();
+        codeChunkRepository.saveAll(chunks);
+        codeChunkRepository.flush();
+    }
+
+    private List<CodeChunk> createReplacementChunks(RepositoryFile repositoryFile) {
+        if (isJavaFile(repositoryFile)) {
+            try {
+                List<CodeChunk> chunks = createSyntaxAwareChunks(repositoryFile);
+                if (!chunks.isEmpty()) {
+                    return chunks;
+                }
+                log.debug("Using fixed-size chunks for file {}: no usable Java units",
+                        repositoryFile.getId());
+            } catch (JavaSourceParser.JavaSourceParsingException exception) {
+                log.warn("Using fixed-size chunks for file {}: Java parsing failed",
+                        repositoryFile.getId());
+            }
+        }
+        return createFixedSizeChunks(repositoryFile);
+    }
+
+    public boolean isJavaFile(RepositoryFile repositoryFile) {
+
+        String extension = repositoryFile.getExtension();
+
+        if (extension != null
+                && extension.trim().replaceFirst("^\\.", "")
+                        .equalsIgnoreCase("java")) {
+            return true;
+        }
+
+        String path = repositoryFile.getPath();
+
+        if (path != null && path.toLowerCase().endsWith(".java")) {
+            return true;
+        }
+
+        String fileName = repositoryFile.getFileName();
+
+        return fileName != null
+                && fileName.toLowerCase().endsWith(".java");
+    }
+
+    private List<CodeChunk> createSyntaxAwareChunks(
+            RepositoryFile repositoryFile
+    ) {
+
+        List<JavaSourceParser.ParsedCodeUnit> codeUnits =
+                codeUnitProcessingService.process(
+                        repositoryFile.getContent()
+                );
+
+        List<CodeChunk> chunks = new ArrayList<>();
+
+        int chunkIndex = 0;
+
+        for (JavaSourceParser.ParsedCodeUnit codeUnit : codeUnits) {
+
+            if (codeUnit == null || codeUnit.content() == null || codeUnit.content().isBlank()) {
+                continue;
+            }
+
+            CodeChunk chunk = new CodeChunk();
+
+            chunk.setRepositoryFile(repositoryFile);
+            chunk.setChunkIndex(chunkIndex++);
+            chunk.setContent(codeUnit.content());
+            chunk.setStartLine(codeUnit.startLine());
+            chunk.setEndLine(codeUnit.endLine());
+            chunk.setTokenCount(
+                    estimateTokenCount(codeUnit.content())
+            );
+
+            // Persist syntax-aware metadata.
+            chunk.setChunkType(codeUnit.chunkType());
+            chunk.setSymbolName(codeUnit.symbolName());
+            chunk.setParentSymbol(codeUnit.parentSymbol());
+            chunk.setQualifiedName(codeUnit.qualifiedName());
+            chunk.setSegmentIndex(codeUnit.segmentIndex());
+
+            chunks.add(chunk);
+        }
+
+        return chunks;
+    }
+
+    private List<CodeChunk> createFixedSizeChunks(
+            RepositoryFile repositoryFile
+    ) {
+
+        List<String> lines =
+                repositoryFile.getContent().lines().toList();
 
         if (lines.isEmpty()) {
-            return 0;
+            return List.of();
         }
 
         List<CodeChunk> chunks = new ArrayList<>();
@@ -62,6 +161,7 @@ public class CodeChunkService {
         int startLine = 0;
 
         while (startLine < lines.size()) {
+
             int endLine = Math.min(
                     startLine + CHUNK_SIZE,
                     lines.size()
@@ -82,11 +182,17 @@ public class CodeChunkService {
             codeChunk.setContent(chunkContent);
             codeChunk.setStartLine(startLine + 1);
             codeChunk.setEndLine(endLine);
-            codeChunk.setTokenCount(estimateTokenCount(chunkContent));
+            codeChunk.setTokenCount(
+                    estimateTokenCount(chunkContent)
+            );
 
-            chunks.add(codeChunk);
+            // Ordinary chunks have no syntax metadata.
+            codeChunk.setSegmentIndex(0);
 
-            chunkIndex++;
+            if (!chunkContent.isBlank()) {
+                chunks.add(codeChunk);
+                chunkIndex++;
+            }
 
             if (endLine >= lines.size()) {
                 break;
@@ -99,39 +205,25 @@ public class CodeChunkService {
             }
         }
 
-        codeChunkRepository.saveAll(chunks);
-        codeChunkRepository.flush();
-
-        return chunks.size();
-    }
-
-    @Transactional
-    public int chunkRepository(UUID repositoryId) {
-        List<RepositoryFile> files =
-                repositoryFileRepository.findAllByRepositoryId(repositoryId);
-
-        int chunksCreated = 0;
-
-        for (RepositoryFile file : files) {
-            chunksCreated += chunkFile(file.getId());
-        }
-
-        return chunksCreated;
+        return chunks;
     }
 
     @Transactional(readOnly = true)
     public List<CodeChunk> getChunksForFile(UUID repositoryFileId) {
+
         return codeChunkRepository
                 .findAllByRepositoryFileIdOrderByChunkIndex(repositoryFileId);
     }
 
     @Transactional(readOnly = true)
     public List<CodeChunk> getChunksForRepository(UUID repositoryId) {
+
         return codeChunkRepository
                 .findAllByRepositoryFileRepositoryId(repositoryId);
     }
 
     private int estimateTokenCount(String content) {
+
         if (content == null || content.isBlank()) {
             return 0;
         }

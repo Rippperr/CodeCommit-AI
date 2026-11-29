@@ -20,6 +20,9 @@ import java.util.UUID;
 )
 public class Embedding {
 
+    // PostgreSQL embeddings.embedding is declared vector(1536) by Flyway.
+    public static final int STORAGE_DIMENSIONS = 1536;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

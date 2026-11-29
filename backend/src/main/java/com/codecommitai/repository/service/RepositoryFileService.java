@@ -8,7 +8,7 @@ import com.codecommitai.repository.repository.RepositoryRepository;
 import com.codecommitai.repositoryfile.entity.RepositoryFile;
 import com.codecommitai.repositoryfile.repository.RepositoryFileRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import java.nio.charset.StandardCharsets;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -123,9 +123,7 @@ public class RepositoryFileService {
         this.gitHubService = gitHubService;
     }
 
-    @Transactional
     public RepositoryFileChangeSet discoverFilesWithChanges(UUID repositoryId) {
-
         Repository repository = repositoryRepository.findById(repositoryId)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
@@ -145,171 +143,46 @@ public class RepositoryFileService {
                 branch
         );
 
-        if (tree == null) {
-            throw new IllegalStateException(
-                    "GitHub repository tree response is null"
-            );
+        if (tree == null || tree.tree() == null || !Boolean.FALSE.equals(tree.truncated())
+                || tree.sha() == null || tree.sha().isBlank()) {
+            throw new IllegalStateException("Incomplete GitHub tree");
         }
-
-        if (tree.truncated()) {
-            throw new IllegalStateException(
-                    "GitHub repository tree is truncated; indexing cannot continue safely"
-            );
-        }
-
-        List<RepositoryFile> newFiles = new ArrayList<>();
-        List<RepositoryFile> modifiedFiles = new ArrayList<>();
-        List<RepositoryFile> unchangedFiles = new ArrayList<>();
-
-        Set<String> currentPaths = new HashSet<>();
-
-        if (tree.tree() != null) {
-
-            for (GitHubTreeResponse.TreeEntry entry : tree.tree()) {
-
-                if (entry == null) {
-                    continue;
-                }
-
-                if (!"blob".equalsIgnoreCase(entry.type())) {
-                    continue;
-                }
-
-                String path = entry.path();
-
-                if (!isSupportedFile(path)) {
-                    continue;
-                }
-
-                currentPaths.add(path);
-
-                RepositoryFile existing =
-                        repositoryFileRepository
-                                .findByRepositoryIdAndPath(repositoryId, path)
-                                .orElse(null);
-
-                /*
-                 * NEW FILE
-                 */
-                if (existing == null) {
-
-                    RepositoryFile repositoryFile =
-                            createRepositoryFile(repository, entry);
-
-                    /*
-                     * The SHA is intentionally NOT written to githubSha.
-                     *
-                     * It stays transient until the complete indexing
-                     * pipeline succeeds.
-                     */
-                    repositoryFile.setPendingGithubSha(entry.sha());
-
-                    repositoryFileRepository.save(repositoryFile);
-
-                    newFiles.add(repositoryFile);
-
-                    continue;
-                }
-
-                /*
-                 * EXISTING FILE
-                 */
-                String previousSha = existing.getGithubSha();
-                String currentSha = entry.sha();
-
-                updateMetadata(existing, entry);
-
-                /*
-                 * Store the newly discovered SHA only in memory.
-                 *
-                 * githubSha remains the SHA of the last successfully
-                 * indexed version.
-                 */
-                existing.setPendingGithubSha(currentSha);
-
-                /*
-                 * UNCHANGED FILE
-                 */
-                if (previousSha != null && previousSha.equals(currentSha)) {
-
-                    existing.setPendingGithubSha(null);
-
-                    repositoryFileRepository.save(existing);
-
-                    unchangedFiles.add(existing);
-
-                    continue;
-                }
-
-                /*
-                 * MODIFIED FILE
-                 */
-                repositoryFileRepository.save(existing);
-
-                modifiedFiles.add(existing);
+        var active = new java.util.HashMap<String, RepositoryFile>();
+        repositoryFileRepository.findAllByRepositoryId(repositoryId).forEach(file -> active.put(file.getPath(), file));
+        List<RepositoryFile> added = new ArrayList<>(), changed = new ArrayList<>(), unchanged = new ArrayList<>();
+        Set<String> paths = new HashSet<>();
+        for (var entry : tree.tree()) {
+            if (entry == null || entry.path() == null || entry.path().isBlank() || !paths.add(entry.path())
+                    || entry.type() == null || !Set.of("blob", "tree", "commit").contains(entry.type())
+                    || entry.sha() == null || entry.sha().isBlank()) {
+                throw new IllegalStateException("Invalid GitHub tree entry");
             }
-        }
-
-        /*
-         * Anything previously indexed but missing from the current
-         * GitHub tree has been deleted from the repository.
-         */
-        List<RepositoryFile> existingFiles =
-                repositoryFileRepository.findAllByRepositoryId(repositoryId);
-
-        List<RepositoryFile> deletedFiles = existingFiles.stream()
-                .filter(file -> !currentPaths.contains(file.getPath()))
-                .toList();
-
-        return new RepositoryFileChangeSet(
-                newFiles,
-                modifiedFiles,
-                unchangedFiles,
-                deletedFiles
-        );
-    }
-
-    /**
-     * Commits newly discovered GitHub SHAs as successfully indexed.
-     *
-     * This method must only be called after:
-     *
-     * 1. Content download succeeds
-     * 2. Chunking succeeds
-     * 3. Embedding generation succeeds
-     *
-     * If any previous stage fails, this method is never called and
-     * githubSha continues to represent the previous successfully
-     * indexed version.
-     */
-    @Transactional
-    public void markFilesAsIndexed(List<RepositoryFile> files) {
-
-        if (files == null || files.isEmpty()) {
-            return;
-        }
-
-        for (RepositoryFile file : files) {
-
-            String pendingSha = file.getPendingGithubSha();
-
-            if (pendingSha == null || pendingSha.isBlank()) {
+            if (!entry.type().equals("blob") || !isSupportedFile(entry.path())) continue;
+            RepositoryFile previous = active.remove(entry.path());
+            if (previous != null && entry.sha().equals(previous.getGithubSha())
+                    && (previous.getChunkerVersion() > 0 || (previous.getContent() != null
+                    && RepositoryFileContentService.matchesBlob(previous.getContent().getBytes(StandardCharsets.UTF_8), entry.sha())))) {
+                unchanged.add(previous);
                 continue;
             }
-
-            file.setGithubSha(pendingSha);
-            file.setPendingGithubSha(null);
-
-            repositoryFileRepository.save(file);
+            // Candidates are detached. Discovery must never dirty an active JPA entity.
+            var candidate = createRepositoryFile(repository, entry);
+            candidate.setPendingGithubSha(entry.sha());
+            if (previous == null) {
+                added.add(candidate);
+            } else {
+                candidate.setId(previous.getId());
+                candidate.setGithubSha(previous.getGithubSha());
+                candidate.setContent(previous.getContent());
+                changed.add(candidate);
+            }
         }
-
-        repositoryFileRepository.flush();
+        return new RepositoryFileChangeSet(added, changed, unchanged, List.copyOf(active.values()));
     }
 
     /**
      * Compatibility method for existing callers.
      */
-    @Transactional
     public List<RepositoryFile> discoverFiles(UUID repositoryId) {
 
         RepositoryFileChangeSet changeSet =
@@ -347,26 +220,6 @@ public class RepositoryFileService {
         repositoryFile.setFileSizeBytes(entry.size());
 
         return repositoryFile;
-    }
-
-    private void updateMetadata(
-            RepositoryFile repositoryFile,
-            GitHubTreeResponse.TreeEntry entry
-    ) {
-
-        repositoryFile.setFileName(
-                extractFileName(entry.path())
-        );
-
-        repositoryFile.setExtension(
-                extractExtension(entry.path())
-        );
-
-        repositoryFile.setLanguage(
-                detectLanguage(entry.path())
-        );
-
-        repositoryFile.setFileSizeBytes(entry.size());
     }
 
     private boolean isSupportedFile(String path) {

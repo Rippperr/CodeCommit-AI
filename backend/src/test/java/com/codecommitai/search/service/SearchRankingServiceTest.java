@@ -35,6 +35,18 @@ class SearchRankingServiceTest {
     }
 
     @Test
+    void exactDeclarationsWinEvenAtTheScoreCapAndTiesAreRepeatable() {
+        var usage = result("backend/src/main/java/Parser.java", 1.0, 1.0, "Parser");
+        var first = new SearchResult("Z.java", "Z.java", 0, 1, 1, "body", 1.0, 1.0, null, true);
+        var second = new SearchResult("Z.java", "Z.java", 1, 2, 2, "body", 1.0, 1.0, null, true);
+        var input = List.of(usage, second, first);
+        var ranked = searchRankingService.rank(input, "Parser");
+        assertEquals(List.of(first, second), ranked.subList(0, 2));
+        assertEquals(usage.filePath(), ranked.getLast().filePath());
+        assertEquals(ranked, searchRankingService.rank(input.reversed(), "Parser"));
+    }
+
+    @Test
     void rank_shouldApplyExactContentMatchBonus() {
         SearchResult exactMatch = result(
                 "src/AuthService.java", 0.50, 0.50,

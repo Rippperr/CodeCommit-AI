@@ -1,40 +1,18 @@
 package com.codecommitai.repositoryfile.controller;
 
-import com.codecommitai.repositoryfile.service.RepositoryFileContentService;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
-import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/repositories")
 public class RepositoryFileContentController {
 
-    private final RepositoryFileContentService repositoryFileContentService;
-
-    public RepositoryFileContentController(
-            RepositoryFileContentService repositoryFileContentService
-    ) {
-        this.repositoryFileContentService =
-                repositoryFileContentService;
-    }
-
     @PostMapping("/{repositoryId}/files/download")
-    public ResponseEntity<Map<String, Object>> downloadContents(
-            @PathVariable UUID repositoryId
-    ) {
-
-        int downloadedCount =
-                repositoryFileContentService.downloadContents(
-                        repositoryId
-                );
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "repositoryId", repositoryId,
-                        "downloadedFiles", downloadedCount
-                )
-        );
+    public ProblemDetail downloadContents() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.GONE,
+                "Download-only refresh has been retired. Use the indexing API to explicitly request a full index update.");
     }
 }
