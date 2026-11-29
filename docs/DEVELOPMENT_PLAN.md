@@ -21,6 +21,31 @@ The optional `LiveEmbeddingSmokeIT` uses synthetic text and has no database depe
 
 The upgrade release gate is an explicitly approved Java-only preflight on the intended repository, reconciliation of fallback and unverifiable files, and an approved canary with a restorable baseline. The development database still requires separate approval for migration and upgrade. Authentication and repository authorization remain prerequisites for exposing the application.
 
+## Milestone C sequence
+
+The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded clean offline run. C1 is a design checkpoint. The [security and ownership architecture](ARCHITECTURE.md) records the proposed schema, authentication model, and access rules. C2–C9 describe planned implementation and verification gates.
+
+| Stage | Planned deliverable and exit criteria |
+| --- | --- |
+| C1 | Review the proposed security architecture, schema and migration approach. |
+| C2 | Add user storage in V5 and implement account persistence. Verify normalized email uniqueness, server-managed role and account status. |
+| C3 | Add registration and login with safe DTOs, BCrypt input validation and a benchmarked work factor. |
+| C4 | Configure stateless Spring Security resource-server authentication with Nimbus, HS256 and short-lived access tokens. Verify issuer, audience, expiration, signature, UUID subject and enabled-account checks. |
+| C5 | Expand the schema with nullable ownership in V6. Rehearse the legacy backfill and require explicit approval before assigning legacy repositories. |
+| C6 | Apply service-level ownership checks across repositories and child resources, including cross-repository queries and deferred indexing jobs. |
+| C7 | Retire external global vector search. Preserve internal vector retrieval and repository-scoped keyword, semantic, hybrid, and RAG functionality. Harden request boundaries with default-deny routing, minimal health exposure, sanitized 401/403 and concealed 404, restricted CORS, bearer-only CSRF policy, login rate limiting and provider/source controls. |
+| C8 | Verify authentication, cross-user isolation, migrations and endpoint coverage with disposable fixtures, including invalid tokens, disabled accounts, unassigned rows, and direct child-ID access. |
+| C9 | Close the acceptance items below and review readiness before enabling any broader access. |
+
+Keep the environment private through the nullable-ownership transition. Protected APIs must deny access to unassigned repositories and their descendants. V7 is the contract step for non-null ownership and per-user uniqueness. Introduce executable V7 only after C6 enforcement is in place, the approved backfill passes verification, and the deployment order for owner-scoped imports, lookups, and constraint changes is confirmed. Future multi-repository search must explicitly scope retrieval to the authenticated owner. Refresh tokens remain deferred.
+
+### Outstanding acceptance tasks
+
+- **V4 development migration.** Apply V4 only with approval, a restorable baseline, and pre- and post-migration checks. The populated V3-to-V4 transition has been verified in disposable PostgreSQL.
+- **Controlled Java re-indexing.** Review the dry run, including fallback and unverifiable files, then run an approved canary. Verify source revisions, chunks, and embeddings before expanding.
+- **Indexing job recovery.** Define and verify recovery for interrupted jobs left in `RUNNING`. Safe file publication and retries are already covered. Persisted job-state recovery is still outstanding.
+- **Live Gemini verification.** Run the opt-in smoke test with approved credentials and synthetic input. Offline tests use provider doubles.
+
 
 
 \## 1. Development Strategy

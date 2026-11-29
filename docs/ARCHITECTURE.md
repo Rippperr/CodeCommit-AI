@@ -200,67 +200,21 @@ DTOs define API contracts.
 
 
 
-## 7. Authentication Architecture
+## 7. Authentication Architecture — Milestone C1 proposal
 
-Authentication uses Spring Security and JWT.
+The baseline includes Actuator and request validation. Spring Security resource-server dependencies, account storage, JWT authentication, and repository ownership enforcement belong to later Milestone C implementation stages.
 
-### Registration Flow
+### Accounts and credentials
 
-Client
-  |
-  v
-Auth Controller
-  |
-  v
-Auth Service
-  |
-  v
-Password Hashing
-  |
-  v
-User Repository
-  |
-  v
-PostgreSQL
+Registration trims and lowercases email with a locale-independent rule. The database enforces uniqueness on the normalized value, including concurrent registration. The server assigns the `USER` role. Use explicit account and authentication response DTOs that expose only intended fields and omit password hashes and internal credential data.
 
-Passwords must never be stored in plain text.
+Hash passwords with BCrypt. Benchmark the work factor on representative deployment hardware and choose it against an agreed login latency and capacity budget. Validate the password length before hashing or verification, with a documented minimum and a maximum of 72 UTF-8 bytes to fit BCrypt. Reject over-limit input before invoking BCrypt. Keep passwords exactly as supplied. Check that the account is enabled at login and when resolving the authenticated subject for protected requests. Use a generic login failure for unknown accounts, wrong passwords, and disabled accounts.
 
-BCrypt will be used for password hashing.
+### Access tokens
 
-### Login Flow
+Use stateless Spring Security OAuth2 Resource Server bearer-token validation and Nimbus JWT encoding and decoding. Pin HS256 and require externally supplied, cryptographically random key material of at least 256 bits. Reject missing or undersized key material at startup. Store signing material in deployment secret management, separate from database, GitHub and Gemini credentials. Distribute it only to trusted application instances and plan key rotation before deployment.
 
-Client
-  |
-  v
-Login API
-  |
-  v
-Validate Credentials
-  |
-  v
-Generate JWT
-  |
-  v
-Return JWT
-
-### Protected Request
-
-Client
-  |
-  | Authorization: Bearer JWT
-  v
-Spring Security Filter
-  |
-  v
-JWT Validation
-  |
-  v
-Authenticated Request
-  |
-  v
-Controller
-
-Authentication and authorization must be handled before protected business operations are executed.
+Issue access tokens for 15 minutes with an internal user UUID as `sub`. Require a valid signature, expected issuer and audience, and an expiration claim. Validate time claims and reject invalid subjects. Derive authorization from the current enabled account and its server-controlled role. Refresh tokens are deferred. Clients sign in again after expiration.
 
 ## 8. Repository Architecture
 
@@ -1023,6 +977,26 @@ The analysis should clearly distinguish confirmed relationships from heuristic r
 
 ## 28. Database Architecture
 
+### Milestone C1 ownership proposal
+
+V1–V4 leave the GitHub namespace in `repositories.owner` and enforce global uniqueness on `github_id` and `full_name`. The following schema and migration stages are proposed.
+
+| Users column | Proposed contract |
+| --- | --- |
+| `id` | UUID primary key |
+| `email` | Normalized, non-null and unique |
+| `password_hash` | Non-null BCrypt hash |
+| `display_name` | Non-null display name validated at registration |
+| `role` | Non-null, server-controlled, initially `USER` |
+| `enabled` | Non-null account status checked during authentication |
+| `created_at`, `updated_at` | Non-null UTC-aware timestamps |
+
+1. **Expand.** V5 creates `users`. V6 adds nullable `repositories.owner_user_id` referencing `users.id`, with restrictive user deletion. Preserve `repositories.owner` as the GitHub namespace and retain global uniqueness during the transition.
+2. **Migrate.** Legacy backfill requires explicit approval of a reviewed repository-to-user mapping. Verify every assignment. Unassigned repositories and their descendants remain inaccessible through protected APIs. Keep those routes unavailable until service-level ownership enforcement is active. GitHub owner text, email, registration order, and the first login confer no ownership.
+3. **Contract.** Introduce executable V7 only after the approved backfill is complete, preflight confirms zero unassigned rows and no per-user duplicates, and the deployment sequence for owner-scoped imports and lookups is verified. Coordinate the cutover so application code uses owner-scoped lookups before global uniqueness is removed. V7 enforces `owner_user_id NOT NULL`, adds uniqueness on `(owner_user_id, github_id)` and `(owner_user_id, full_name)`, and removes the global unique constraints. Preserve existing repository IDs and child relationships.
+
+Keep V1–V4 intact. Keep the application private until authentication and ownership checks are in place.
+
 PostgreSQL is the primary persistent data store.
 
 pgvector is used for vector similarity search.
@@ -1335,27 +1309,17 @@ The production environment should use:
 
 The exact cloud provider and infrastructure services may be selected during the deployment phase.
 
-## 36. Security Boundaries
+## 36. Security Boundaries — Milestone C1 proposal
 
-Security boundaries should exist between:
+Deny endpoints by default. Explicitly allow anonymous registration, login, and a minimal Actuator health response with no component details. Require authentication for explicitly enabled user endpoints and deny every unmatched route. Keep management diagnostics outside the public surface.
 
-- Browser and backend
-- Backend and database
-- Backend and GitHub
-- Backend and AI providers
-- Users and repositories
+Enforce ownership in the service layer for repository, file, chunk, job, search, chat, indexing, and embedding operations before returning data, making provider calls, or writing changes. Resolve files and jobs through their repository, chunks through their file, and embeddings through their chunk. Scope collection and vector queries by the authenticated user's UUID before ranking and limiting. Recheck ownership for deferred jobs before execution. Treat missing, unassigned, and other users' repositories or descendants identically with a concealed HTTP 404. Return standard sanitized HTTP 401 for missing or invalid credentials and HTTP 403 for an authenticated principal denied an otherwise accessible action.
 
-Authentication establishes user identity.
+Restrict CORS to configured trusted origins, required methods, and required headers. The planned API uses bearer tokens in the Authorization header, with no session cookies or other ambient browser credentials. Disable CSRF protection for that bearer-only API on this basis and revisit the decision if cookie authentication is introduced. Rate-limit login by normalized account and client address, with trusted-proxy configuration and a generic HTTP 429 response.
 
-Authorization determines whether a user can access a specific repository or resource.
+Keep provider credentials server-side. Restrict imports to public GitHub repositories until the application supports user-scoped GitHub authorization and verifies private-repository access. A shared server token confers no permission to import private content. Enforce ownership before retrieving source for search, chat or embedding. Keep source, prompts, tokens and upstream error bodies out of routine logs, and require an approved policy for sending sensitive source to external providers.
 
-The backend must never trust authorization decisions made only by the frontend.
-
-Every protected resource should validate ownership or appropriate permissions on the server.
-
-External API credentials must remain server-side.
-
-User-controlled input should be validated and sanitized where appropriate.
+C7 retires the externally accessible global vector search route (`GET /api/v1/search`). Preserve internal vector retrieval and existing repository-scoped keyword, semantic, hybrid, and RAG functionality under the ownership rules above. Any future multi-repository search must explicitly scope retrieval to repositories owned by the authenticated caller before ranking and limiting.
 
 ## 37. Observability Architecture
 
