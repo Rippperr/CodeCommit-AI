@@ -18,4 +18,10 @@ C3 is complete for local development. Spring Security Core and Crypto 7.0.7 veri
 
 Offline verification passed 5 new login DTO tests, 10 standalone authentication tests, 3 disposable PostgreSQL authentication tests, and 237 tests in the clean backend suite. All reported zero failures, errors, or skips. The development database was untouched and remains at the recorded V3 checkpoint.
 
-A public login endpoint and HTTP authentication failure mapping are pending. C4 covers JWT issuance and validation, C5 covers the security filter chain, and C6 covers repository ownership authorization. Public deployment remains blocked, including on login rate limiting and production BCrypt benchmarking. See the [architecture](docs/ARCHITECTURE.md) and [development plan](docs/DEVELOPMENT_PLAN.md).
+## Login and access tokens
+
+`POST /api/v1/auth/login` accepts a JSON object with `email` and `password`. Successful authentication returns HTTP **200** with `accessToken`, `tokenType` (`Bearer`), and `expiresIn` (`900` seconds), plus `Cache-Control: no-store`. Invalid input returns **400**. Wrong passwords, unknown users, and disabled accounts receive the same generic **401**. Unexpected failures return a sanitized **500**.
+
+Supply `JWT_SECRET_BASE64` through a secret manager or a private runtime environment. Generate at least 32 bytes with a cryptographically secure random source before Base64 encoding. Base64 changes the representation and adds no entropy. Production startup requires a valid key. Keep keys, passwords, hashes, and tokens out of logs and version control.
+
+C4 verification passed **53 targeted checks** across the JWT, controller, and shared handler suites, **2** disposable PostgreSQL login tests, and **280** tests in the clean offline backend regression. JWT validation is implemented. C5 will enforce bearer authentication and check account status on protected requests. C6 will enforce repository ownership. Refresh tokens and individual token revocation remain deferred. Public deployment remains blocked pending these enforcement layers, login and registration rate limiting, and production BCrypt benchmarking. See the [architecture](docs/ARCHITECTURE.md) and [development plan](docs/DEVELOPMENT_PLAN.md).

@@ -220,13 +220,17 @@ Spring Security Core and Crypto 7.0.7 supply the authentication components. `Log
 
 Unknown accounts, wrong passwords, and disabled accounts produce the same application-level `Invalid credentials` failure. Infrastructure errors retain their classification. The DAO provider preserves Spring Security's dummy BCrypt comparison for unknown users. Database lookup paths, stored hash cost, and warm-up can still produce timing differences. Login rate limiting and production cost benchmarking remain deployment gates.
 
-### Planned public authentication and authorization
+### Login and JWTs implemented in C4
 
-A public login endpoint and HTTP authentication failure mapping are pending. C4 covers JWT issuance and validation. C5 introduces the security filter chain. C6 covers repository ownership and service-level authorization. Keep the backend private through those stages.
+`POST /api/v1/auth/login` validates `LoginRequest`, uses the existing credential service, and issues a token from the resulting trusted identity. Success returns HTTP 200, a `LoginResponse` with `accessToken`, `tokenType` set to `Bearer`, and `expiresIn` set to the configured 900-second lifetime. It sends `Cache-Control: no-store`. Invalid requests return 400, including malformed JSON and a public `password` validation key. Invalid credentials return generic 401. Unexpected failures return sanitized 500. The registration contract is unchanged.
 
-Use stateless Spring Security OAuth2 Resource Server bearer-token validation and Nimbus JWT encoding and decoding. Pin HS256 and require externally supplied, cryptographically random key material of at least 256 bits. Reject missing or undersized key material at startup. Store signing material in deployment secret management, separate from database, GitHub and Gemini credentials. Distribute it only to trusted application instances and plan key rotation before deployment.
+Spring Security OAuth2 JOSE 7.0.7 uses Nimbus JOSE + JWT 10.4. Both encoder and decoder pin HS256 and share one key decoded from `JWT_SECRET_BASE64` at startup. Missing, malformed, or undersized key material prevents startup. Generate key material with a cryptographically secure random source and encode at least 32 random bytes using standard Base64. Base64 is a transport encoding and the length check cannot establish entropy. Keep the key in deployment secret management, separate from database, GitHub, and Gemini credentials, and distribute it only to trusted application instances. Keep credentials, signing material, and JWTs out of logs and diagnostics.
 
-Issue access tokens for 15 minutes with an internal user UUID as `sub`. Require a valid signature, expected issuer and audience, and an expiration claim. Validate time claims and reject invalid subjects. Resolve the subject against the current enabled account and derive authorization from its server-controlled role. Refresh tokens are deferred. Clients sign in again after expiration.
+Access tokens contain only canonical internal UUID `sub`, `iss` (`codecommit-ai`), `aud` (`codecommit-ai-api`), whole-second `iat` and `exp`, and the persisted `USER` role. The decoder verifies the signature, issuer, audience, claim types, canonical UUID, and role. Expiration must follow issuance and fall within 15 minutes of it. The clock allows five seconds of future drift for `iat` and optional `nbf`. Expiration is strict. Signed numeric dates must round-trip exactly to avoid lossy timestamp conversions. Decoder failures omit token content.
+
+### Planned bearer enforcement and ownership
+
+C5 adds the resource-server filter chain and checks the current enabled account on protected requests. C6 adds repository ownership and service-level authorization. Keep the backend private through those stages. Access tokens are stateless and have no individual revocation mechanism in C4. Refresh tokens remain deferred. Clients sign in again after expiration. Plan key rotation before public deployment.
 
 ## 8. Repository Architecture
 

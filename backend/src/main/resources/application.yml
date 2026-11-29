@@ -4,3 +4,11 @@ spring:
     hikari:
       data-source-properties:
         logServerErrorDetail: false
+
+codecommit:
+  auth:
+    jwt:
+      secret-base64: ${JWT_SECRET_BASE64:}
+      issuer: codecommit-ai
+      audience: codecommit-ai-api
+      access-token-lifetime: 15m

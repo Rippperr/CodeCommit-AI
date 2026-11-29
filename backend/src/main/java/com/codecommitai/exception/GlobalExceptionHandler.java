@@ -1,5 +1,6 @@
 package com.codecommitai.exception;
 
+import com.codecommitai.auth.dto.LoginRequest;
 import com.codecommitai.auth.dto.RegisterRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -61,10 +62,11 @@ public class GlobalExceptionHandler {
         Map<String, String> validationErrors = new LinkedHashMap<>();
 
         var bindingResult = exception.getBindingResult();
-        boolean registration = bindingResult.getTarget() instanceof RegisterRequest;
+        boolean credentialsRequest = bindingResult.getTarget() instanceof RegisterRequest
+                || bindingResult.getTarget() instanceof LoginRequest;
         for (var error : bindingResult.getFieldErrors()) {
             String field = error.getField();
-            if (registration && "passwordValid".equals(field)) {
+            if (credentialsRequest && "passwordValid".equals(field)) {
                 field = "password";
             }
             validationErrors.put(field, error.getDefaultMessage());
@@ -82,6 +84,11 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.BAD_REQUEST)
                 .body(response);
     }
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidCredentials() {
+        return error(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+    }
+
     @ExceptionHandler({InvalidRequestException.class, HttpMessageNotReadableException.class,
             MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiErrorResponse> handleBadRequest() {
