@@ -42,7 +42,7 @@ class RegistrationIntegrationTest extends PostgresIntegrationTest {
     @Test
     void freshMigrationAndHibernateMappingSupportRealRegistration() {
         // Starting the inherited context also validates the User mapping against the migrated schema.
-        assertEquals("5", flyway.info().current().getVersion().getVersion());
+        assertEquals("6", flyway.info().current().getVersion().getVersion());
         String email = newEmail();
         var response = authService.register(request(" " + email.toUpperCase(Locale.ROOT) + " ", PASSWORD));
 

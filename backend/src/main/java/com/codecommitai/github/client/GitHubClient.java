@@ -5,6 +5,7 @@ import com.codecommitai.github.dto.GitHubContentResponse;
 import com.codecommitai.github.dto.GitHubRepositoryResponse;
 import com.codecommitai.github.dto.GitHubTreeResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -15,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 public class GitHubClient {
 
     private final RestClient restClient;
+    private final RestClient publicClient;
     private final ObjectMapper objectMapper;
 
     public GitHubClient(
@@ -44,13 +46,17 @@ public class GitHubClient {
         }
 
         this.restClient = builder.build();
+        // User-facing operations must still be public if upstream visibility changes mid-request.
+        this.publicClient = restClient.mutate()
+                .defaultHeaders(headers -> headers.remove(HttpHeaders.AUTHORIZATION))
+                .build();
     }
 
     public GitHubRepositoryResponse getRepository(
             String owner,
             String repositoryName
     ) {
-        return restClient.get()
+        return publicClient.get()
                 .uri(
                         "/repos/{owner}/{repo}",
                         owner,
@@ -69,7 +75,7 @@ public class GitHubClient {
         String response;
 
         if (path == null || path.isBlank()) {
-            response = restClient.get()
+            response = publicClient.get()
                     .uri(
                             "/repos/{owner}/{repo}/contents",
                             owner,
@@ -79,7 +85,7 @@ public class GitHubClient {
                     .retrieve()
                     .body(String.class);
         } else {
-            response = restClient.get()
+            response = publicClient.get()
                     .uri(
                             "/repos/{owner}/{repo}/contents/{path}",
                             owner,
@@ -122,7 +128,15 @@ public class GitHubClient {
             String repositoryName,
             String branch
     ) {
-        return restClient.get()
+        return repositoryTree(restClient, owner, repositoryName, branch);
+    }
+
+    public GitHubTreeResponse getPublicRepositoryTree(String owner, String repositoryName, String branch) {
+        return repositoryTree(publicClient, owner, repositoryName, branch);
+    }
+
+    private GitHubTreeResponse repositoryTree(RestClient client, String owner, String repositoryName, String branch) {
+        return client.get()
                 .uri(
                         "/repos/{owner}/{repo}/git/trees/{branch}?recursive=1",
                         owner,

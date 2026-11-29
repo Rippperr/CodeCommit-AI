@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PopulatedV3MigrationTest {
-    @Test void v4AndV5PreservePopulatedV3RowsAndExpectedMetadata() {
+    @Test void v4ThroughV6PreservePopulatedRowsAndExpectedMetadata() {
         var cluster = DisposablePostgres.INSTANCE;
         // Dedicated database in the fixture-owned cluster, independent of Spring's migrated database.
         String name = "migration_" + UUID.randomUUID().toString().replace("-", "");
@@ -65,6 +65,34 @@ class PopulatedV3MigrationTest {
         assertEquals(0L, db.queryForObject("select count(*) from users", Long.class));
         verifyUserDefaultsAndConstraints(db);
         v5.validate();
+
+        db.update("update repositories set writer_epoch = 7 where id = ?", repo);
+        db.update("update repository_files set chunker_version = 1, chunking_outcome = 'FIXED' where repository_id = ?", repo);
+        var beforeV6Metadata = publicationMetadata(db);
+        String beforeV6User = db.queryForObject("select to_jsonb(u)::text from users u", String.class);
+        var v6 = Flyway.configure().dataSource(dataSource).target("6").load();
+        assertEquals(1, v6.migrate().migrationsExecuted);
+        assertEquals("6", v6.info().current().getVersion().getVersion());
+        assertEquals(before, legacyRows(db));
+        assertEquals(beforeV6Metadata, publicationMetadata(db));
+        assertEquals(beforeV6User, db.queryForObject("select to_jsonb(u)::text from users u", String.class));
+        assertEquals(1L, db.queryForObject(
+                "select count(*) from repositories where id = ? and owner_user_id is null", Long.class, repo));
+        assertEquals("r", db.queryForObject("""
+                select confdeltype::text from pg_constraint
+                where conrelid = 'repositories'::regclass and confrelid = 'users'::regclass
+                    and conname = 'fk_repositories_owner_user' and contype = 'f'
+                """, String.class));
+        String ownershipIndex = db.queryForObject("""
+                select indexdef from pg_indexes where schemaname = 'public' and tablename = 'repositories'
+                    and indexname = 'idx_repositories_owner_user_id'
+                """, String.class);
+        assertTrue(ownershipIndex.contains("(owner_user_id) WHERE (owner_user_id IS NOT NULL)"));
+        assertEquals(2L, db.queryForObject("""
+                select count(*) from pg_constraint where conrelid = 'repositories'::regclass
+                    and contype = 'u' and conname in ('repositories_github_id_key', 'repositories_full_name_key')
+                """, Long.class));
+        v6.validate();
     }
 
     private List<String> publicationMetadata(JdbcTemplate db) {
@@ -119,7 +147,7 @@ class PopulatedV3MigrationTest {
     private List<String> legacyRows(JdbcTemplate db) {
         // Compare all existing columns, including generated IDs, timestamps, source, syntax metadata and vectors.
         return db.queryForList("""
-                select jsonb_build_array(to_jsonb(r)-'writer_epoch',
+                select jsonb_build_array(to_jsonb(r)-'writer_epoch'-'owner_user_id',
                     to_jsonb(f)-'chunker_version'-'chunking_outcome', to_jsonb(c), to_jsonb(e), to_jsonb(j))::text
                 from repositories r join repository_files f on f.repository_id=r.id
                 join code_chunks c on c.repository_file_id=f.id join embeddings e on e.code_chunk_id=c.id

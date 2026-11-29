@@ -61,7 +61,7 @@ public class GitHubController {
             @PathVariable String repositoryName,
             @RequestParam(defaultValue = "main") String branch
     ) {
-        return gitHubService.getRepositoryTree(
+        return gitHubService.getOwnedRepositoryTree(
                 owner,
                 repositoryName,
                 branch

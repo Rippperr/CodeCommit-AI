@@ -22,7 +22,7 @@ Chat uses `POST /api/v1/repositories/{repositoryId}/chat`. It accepts up to 4,00
 
 Invalid request input returns HTTP 400. Unexpected application and provider exceptions return a generic server error. API job responses expose a generic failure message, including for older stored job errors.
 
-V1–V5 are present in the source tree. Fresh V1–V5 and populated V3–V5 migration paths have been verified in disposable PostgreSQL. The recorded development database checkpoint is V3.
+V1–V6 are present in the source tree. Fresh V1–V6 and the populated V3–V6 upgrade through V4 and V5 have been verified in disposable PostgreSQL. The recorded development database checkpoint is V3.
 
 ## Architecture roadmap
 
@@ -243,7 +243,7 @@ The filter chain operates with `STATELESS`, a null security context repository, 
 
 `GET /api/v1/auth/me` returns the safe `UserResponse` from the request principal and sends `Cache-Control: no-store`. Missing or invalid authentication produces JSON 401 and a sanitized `WWW-Authenticate: Bearer` challenge. Invalid tokens and missing or disabled accounts share the `invalid_token` challenge. Authenticated denials return JSON 403. Account lookup infrastructure failures return a generic JSON 500. Malformed bearer transport requests classified as `invalid_request` return a sanitized 400. Credential-login errors retain the C4 contract.
 
-Repository, GitHub, search, chat, indexing, embedding, global vector search, and other Actuator routes remain blocked until C6 ownership and C7 API rules are ready. Authentication alone provides no repository isolation. Access tokens expire after 15 minutes. Live account checks reject tokens for disabled and deleted accounts. Individual token revocation and refresh tokens are deferred. Plan key rotation before public deployment.
+Repository, GitHub, search, chat, indexing, embedding, global vector search, and other Actuator routes remain blocked under C5. C6 enforces repository ownership at the service layer. C7 covers downstream authorization and route enablement. Access tokens expire after 15 minutes. Live account checks reject tokens for disabled and deleted accounts. Individual token revocation and refresh tokens are deferred. Plan key rotation before public deployment.
 
 ## 8. Repository Architecture
 
@@ -1006,9 +1006,9 @@ The analysis should clearly distinguish confirmed relationships from heuristic r
 
 ## 28. Database Architecture
 
-### Implemented V5 user schema and planned ownership
+### Implemented V5 user schema and V6 ownership foundation
 
-V5 creates the `users` table with normalized email uniqueness, nonblank display name and hash, and a `USER`-only role check. It seeds no accounts. V5 is verified only in disposable PostgreSQL. The recorded development schema is V3. Repository ownership remains a planned change.
+V5 creates the `users` table with normalized email uniqueness, nonblank display name and hash, and a `USER`-only role check. It seeds no accounts. V5 and V6 are verified only in disposable PostgreSQL. The recorded development schema is V3.
 
 | Users column | V5 contract |
 | --- | --- |
@@ -1020,11 +1020,38 @@ V5 creates the `users` table with normalized email uniqueness, nonblank display 
 | `enabled` | Non-null account status, defaults to true |
 | `created_at`, `updated_at` | Non-null UTC-aware timestamps |
 
-1. **Expand.** V5 creates `users`. Planned V6 adds nullable `repositories.owner_user_id` referencing `users.id`, with restrictive user deletion. Preserve `repositories.owner` as the GitHub namespace and retain global uniqueness on `github_id` and `full_name` during the transition.
+1. **Expand.** V5 creates `users`. V6 adds nullable `repositories.owner_user_id` referencing `users.id` with `ON DELETE RESTRICT`. The partial owner index supports owned listings and account deletion checks. The repository primary key and existing global GitHub identity indexes already narrow identity lookups to one candidate. V6 preserves repository UUIDs, downstream foreign keys, and `repositories.owner` as the GitHub namespace. Global uniqueness on `github_id` and `full_name` still prevents independent imports of the same GitHub repository by two owners.
 2. **Migrate.** Legacy backfill requires explicit approval of a reviewed repository-to-user mapping. Verify every assignment. Unassigned repositories and their descendants remain inaccessible through protected APIs. Keep those routes unavailable until service-level ownership enforcement is active. GitHub owner text, email, registration order, and the first login confer no ownership.
 3. **Contract.** Introduce executable V7 only after the approved backfill is complete, preflight confirms zero unassigned rows and no per-user duplicates, and the deployment sequence for owner-scoped imports and lookups is verified. Coordinate the cutover so application code uses owner-scoped lookups before global uniqueness is removed. V7 enforces `owner_user_id NOT NULL`, adds uniqueness on `(owner_user_id, github_id)` and `(owner_user_id, full_name)`, and removes the global unique constraints. Preserve existing repository IDs and child relationships.
 
-Keep V1–V4 intact. Keep the application private until authentication and ownership checks are in place.
+### Implemented repository ownership boundary
+
+`CurrentUser` requires an authenticated `BearerAccount` with a valid account UUID. Repository creation uses that UUID and the immutable JPA ownership field. The public DTOs carry no application owner ID. `RepositoryOwnershipService` lists and resolves repositories by account UUID in SQL. UUID and full-name lookups return the same sanitized `Repository not found` result for missing, foreign, and unassigned rows. There are currently no repository metadata update or deletion APIs.
+
+Repository creation flushes within its transaction. PostgreSQL duplicate-key violations on the existing GitHub ID or full-name constraints map to a generic 409 with no owner IDs, repository IDs, or indexed data. Other integrity failures propagate. The generic conflict can still reveal that the GitHub identity is unavailable. Independent imports remain gated on V7.
+
+GitHub import requires a signed-in account and accepts public repositories only. Repository-backed GitHub metadata, contents, and tree lookups require an owned row before any upstream request. They verify the upstream public repository identity and use a client without the shared GitHub token. Trusted indexing can still read trees and blobs with its existing client. Background workers use internal IDs and rely on authorization before user-driven scheduling or job execution. They require no fabricated account or inherited security context.
+
+Before enabling user-driven discovery or indexing, C7 must verify the upstream public identity of user-supplied repository metadata and preserve the public-source boundary through the tree and blob reads. Application ownership alone grants no authority to use the shared GitHub credential on a caller-selected source.
+
+C6 passed 23 targeted tests and a 312-test clean offline regression. Disposable PostgreSQL verified fresh V1–V6, the populated upgrade through V6, cross-user service isolation, and one successful insert plus one sanitized conflict under concurrent creation. HTTP tests verified the existing C5 lockdown. Downstream tenant authorization remains C7 work.
+
+### C7 authorization inventory
+
+All paths below are relative to `/api/v1` and remain denied under C5.
+
+| Entry point | Boundary before exposure |
+| --- | --- |
+| `GET /repositories`, `POST /repositories`, `GET /repositories/{id}` | Verify HTTP access uses C6's account-scoped services. |
+| `POST /github/repositories/import`; `GET /github/repositories/{owner}/{repositoryName}` and its `/contents`, `/contents/{*path}`, and `/tree` routes | Verify the C6 public import and owner-scoped read boundaries at HTTP level. |
+| `POST /repositories/{repositoryId}/files/discover`, `POST /repositories/{repositoryId}/files/download` | Authorize discovery by repository UUID. Keep the retired download operation disabled. It returns 410 if reached. |
+| `POST /repositories/{repositoryId}/chunks`, `POST /repositories/{repositoryId}/java-upgrade`, `POST /files/{repositoryFileId}/chunks` | Check repository ownership directly or via file → repository before mutation. |
+| `POST /indexing/repositories/{repositoryId}`, `GET /indexing/repositories/{repositoryId}/jobs`, `POST /indexing/jobs/{jobId}/execute`, `GET /indexing/jobs/{jobId}` | Check repository ownership directly or via job → repository before scheduling, claiming, or reading. |
+| `POST /repositories/{repositoryId}/embeddings`, `POST /chunks/{chunkId}/embedding` | Check repository ownership directly or via chunk → file → repository before embedding. |
+| `POST /repositories/{repositoryId}/search`, `POST /repositories/{repositoryId}/chat` | Authorize repository ownership before retrieval or generation. Preserve repository-scoped keyword, semantic, hybrid, and RAG paths. |
+| `GET /search` | Retire the global vector endpoint. Preserve internal vector retrieval. Future multi-repository retrieval must explicitly scope candidates by owner. |
+
+Keep V1–V5 intact. Keep the application private until authentication and ownership checks are in place.
 
 PostgreSQL is the primary persistent data store.
 

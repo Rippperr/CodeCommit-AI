@@ -221,7 +221,8 @@ class ApiSecurityTest {
     void unmatchedSensitiveAndFrameworkRoutesStayLockedDown() throws Exception {
         allowAccount();
         String bearer = "Bearer " + jwt.issue(identity()).accessToken();
-        for (String path : List.of("/api/v1/repositories", "/api/v1/github/repositories/owner/name",
+        for (String path : List.of("/api/v1/repositories", "/api/v1/repositories/" + USER_ID,
+                "/api/v1/github/repositories/owner/name",
                 "/api/v1/indexing/jobs/" + USER_ID, "/api/v1/search", "/actuator/env",
                 "/actuator/health/db", "/actuator", "/api/v1/auth/login", "/api/v1/auth/register",
                 "/api/v1/auth/me/", "/login", "/logout", "/error", "/unknown", "/.well-known/oauth-protected-resource")) {
@@ -229,7 +230,8 @@ class ApiSecurityTest {
             mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Access denied"));
         }
-        for (String path : List.of("/api/v1/repositories/" + USER_ID + "/search",
+        for (String path : List.of("/api/v1/repositories", "/api/v1/github/repositories/import",
+                "/api/v1/repositories/" + USER_ID + "/search",
                 "/api/v1/repositories/" + USER_ID + "/chat", "/api/v1/repositories/" + USER_ID + "/embeddings",
                 ME, "/actuator/health")) {
             mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden());

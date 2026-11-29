@@ -1,15 +1,19 @@
 package com.codecommitai.repository.service;
 
+import com.codecommitai.auth.security.CurrentUser;
 import com.codecommitai.exception.DuplicateResourceException;
-import com.codecommitai.exception.ResourceNotFoundException;
+import com.codecommitai.exception.InvalidRequestException;
 import com.codecommitai.repository.dto.CreateRepositoryRequest;
 import com.codecommitai.repository.dto.RepositoryResponse;
 import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.repository.RepositoryRepository;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -17,26 +21,26 @@ import java.util.UUID;
 public class RepositoryService {
 
     private final RepositoryRepository repositoryRepository;
+    private final CurrentUser currentUser;
+    private final RepositoryOwnershipService ownership;
+    private static final Set<String> GITHUB_UNIQUE_CONSTRAINTS =
+            Set.of("repositories_github_id_key", "repositories_full_name_key");
 
-    public RepositoryService(RepositoryRepository repositoryRepository) {
+    public RepositoryService(RepositoryRepository repositoryRepository, CurrentUser currentUser,
+                             RepositoryOwnershipService ownership) {
         this.repositoryRepository = repositoryRepository;
+        this.currentUser = currentUser;
+        this.ownership = ownership;
     }
 
     public RepositoryResponse create(CreateRepositoryRequest request) {
 
-        if (repositoryRepository.existsByGithubId(request.githubId())) {
-            throw new DuplicateResourceException(
-                    "Repository with GitHub ID already exists: " + request.githubId()
-            );
+        UUID ownerId = currentUser.requireUserId();
+        if (request.privateRepository()) {
+            throw new InvalidRequestException("Private GitHub repositories are unsupported");
         }
 
-        if (repositoryRepository.existsByFullName(request.fullName())) {
-            throw new DuplicateResourceException(
-                    "Repository already exists: " + request.fullName()
-            );
-        }
-
-        Repository repository = new Repository();
+        Repository repository = new Repository(ownerId);
 
         repository.setGithubId(request.githubId());
         repository.setOwner(request.owner());
@@ -47,15 +51,25 @@ public class RepositoryService {
         repository.setHtmlUrl(request.htmlUrl());
         repository.setPrivateRepository(request.privateRepository());
 
-        Repository savedRepository = repositoryRepository.save(repository);
-
-        return toResponse(savedRepository);
+        try {
+            return toResponse(repositoryRepository.saveAndFlush(repository));
+        } catch (DataIntegrityViolationException failure) {
+            for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof ConstraintViolationException violation
+                        && "23505".equals(violation.getSQLState())
+                        && violation.getConstraintName() != null
+                        && GITHUB_UNIQUE_CONSTRAINTS.contains(violation.getConstraintName())) {
+                    throw new DuplicateResourceException("Repository already exists");
+                }
+            }
+            throw failure;
+        }
     }
 
     @Transactional(readOnly = true)
     public List<RepositoryResponse> findAll() {
 
-        return repositoryRepository.findAll()
+        return ownership.findOwnedRepositories()
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -64,14 +78,7 @@ public class RepositoryService {
     @Transactional(readOnly = true)
     public RepositoryResponse findById(UUID id) {
 
-        Repository repository = repositoryRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Repository not found: " + id
-                        )
-                );
-
-        return toResponse(repository);
+        return toResponse(ownership.requireOwnedRepository(id));
     }
 
     private RepositoryResponse toResponse(Repository repository) {

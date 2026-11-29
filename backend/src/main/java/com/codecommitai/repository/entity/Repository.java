@@ -1,8 +1,10 @@
 package com.codecommitai.repository.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.OffsetDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -24,6 +26,9 @@ public class Repository {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Column(name = "owner_user_id", updatable = false)
+    private UUID ownerUserId;
 
     @Column(name = "github_id", nullable = false, unique = true)
     private Long githubId;
@@ -55,6 +60,14 @@ public class Repository {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    public Repository() {
+    }
+
+    /** Constructs an owned repository using an account UUID resolved by trusted code. */
+    public Repository(UUID ownerUserId) {
+        this.ownerUserId = Objects.requireNonNull(ownerUserId, "Account owner is required");
+    }
+
     @PrePersist
     protected void onCreate() {
         OffsetDateTime now = OffsetDateTime.now();
@@ -71,6 +84,11 @@ public class Repository {
 
     public UUID getId() {
         return id;
+    }
+
+    @JsonIgnore
+    public UUID getOwnerUserId() {
+        return ownerUserId;
     }
 
     public Long getGithubId() {

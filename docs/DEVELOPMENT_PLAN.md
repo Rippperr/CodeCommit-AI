@@ -23,7 +23,7 @@ The upgrade release gate is an explicitly approved Java-only preflight on the in
 
 ## Milestone C sequence
 
-The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded clean offline run. C1 established the design. C2 completed local registration and persistence. C3 completed internal credential authentication. C4 completed login, JWT issuance, and standalone validation. C5 completed bearer enforcement for the account endpoint and deny-by-default access. The [security and ownership architecture](ARCHITECTURE.md) distinguishes implementation from the C6–C9 plan.
+The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded clean offline run. C1 established the design. C2 completed local registration and persistence. C3 completed internal credential authentication. C4 completed login, JWT issuance, and standalone validation. C5 completed bearer enforcement for the account endpoint and deny-by-default access. The [security and ownership architecture](ARCHITECTURE.md) distinguishes repository-level ownership from the remaining C7–C9 work.
 
 | Stage | Planned deliverable and exit criteria |
 | --- | --- |
@@ -31,9 +31,9 @@ The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded
 | C2 | Accepted for local development. V5 user storage, the JPA entity and repository, validated registration, BCrypt cost 12, safe HTTP responses, and real duplicate handling are implemented. |
 | C3 | Complete for local development. Internal credential authentication uses Spring Security Core and Crypto 7.0.7, separate login validation, BCrypt verification, account checks, and credential erasure. |
 | C4 | Complete for local development. Login returns short-lived HS256 access tokens. The standalone Nimbus decoder validates signature, issuer, audience, time claims, UUID subject, and role. |
-| C5 | Complete. Stateless resource-server enforcement, live account checks, explicit CORS, JSON errors, and `GET /api/v1/auth/me` are verified. Sensitive application routes remain denied pending C6–C7. |
-| C6 | Introduce repository ownership with nullable `owner_user_id` in V6, rehearse legacy backfill, and require explicit approval before assigning legacy repositories. Apply service-level ownership checks across repositories and child resources, including cross-repository queries and deferred indexing jobs. |
-| C7 | Retire external global vector search. Preserve internal vector retrieval and repository-scoped keyword, semantic, hybrid, and RAG functionality. Harden request boundaries with default-deny routing, minimal health exposure, sanitized 401/403 and concealed 404, restricted CORS, bearer-only CSRF policy, login and registration rate limiting, and provider/source controls. |
+| C5 | Complete. Stateless resource-server enforcement, live account checks, explicit CORS, JSON errors, and `GET /api/v1/auth/me` are verified. Sensitive application routes remain denied pending C7. |
+| C6 | Complete for repository-level ownership. Nullable V6 ownership, current bearer identity, owner-scoped repository creation and reads, and public GitHub import and read boundaries are verified. Legacy backfill requires a rehearsal and explicit approval. |
+| C7 | Verify and enable only authorized application APIs. Check file, chunk, and job ownership through their parent repository before operations or scheduling. Retire external global vector search. Preserve internal vector retrieval and repository-scoped keyword, semantic, hybrid, and RAG functionality. Harden request boundaries with default-deny routing, minimal health exposure, sanitized 401/403 and concealed 404, restricted CORS, bearer-only CSRF policy, login and registration rate limiting, and provider/source controls. |
 | C8 | Protect secrets and sensitive source, then verify authentication, cross-user isolation, migrations and endpoint coverage with disposable fixtures, including invalid tokens, disabled accounts, unassigned rows, and direct child-ID access. |
 | C9 | Run final security verification, close the acceptance items below, and review readiness before enabling broader access. |
 
@@ -61,11 +61,16 @@ C4 acceptance covered login and standalone JWT validation. Individual token revo
 
 Offline verification covered **65** distinct targeted tests, including **11** new security tests, **2** new disposable PostgreSQL security integration tests, and **293** tests in the clean backend regression. The final runs reported zero failures, errors, or skips. The database tests verified real registration, login, bearer enforcement, account disable and deletion, and fixture cleanup. The development database remains at the recorded V3 checkpoint.
 
-The chat/search and legacy download MVC slices explicitly exclude MockMvc filters to preserve their controller contract assertions. Separate C5 tests run the real filter chain and verify that those routes are denied. Production BCrypt benchmarking, login and registration rate limiting, repository ownership (C6), application API protection (C7), secret and sensitive-source protection (C8), and final security verification (C9) remain open. Public deployment stays blocked.
+The chat/search and legacy download MVC slices explicitly exclude MockMvc filters to preserve their controller contract assertions. Separate C5 tests run the real filter chain and verify that those routes are denied. Production BCrypt benchmarking, login and registration rate limiting, application API protection (C7), secret and sensitive-source protection (C8), and final security verification (C9) remain open. Public deployment stays blocked.
+
+### C6 acceptance
+
+The offline runs passed **23 targeted tests** and **312 clean backend regression tests**, with zero failures, errors, or skips. Disposable PostgreSQL verified fresh V1–V6, populated migration through V6, both global GitHub identity constraints, owner-scoped reads, legacy data preservation, and a concurrent creation race with one stored row and one sanitized conflict. GitHub requests used test doubles, and the HTTP tests verified that sensitive routes remain denied. Both runs cleaned up their disposable cluster directories. The development database was untouched and remains at the recorded V3 checkpoint.
 
 ### Outstanding acceptance tasks
 
-- **V4 and V5 development migrations.** Apply them only with approval, a restorable baseline, and pre- and post-migration checks. The populated V3-to-V5 transition has been verified in disposable PostgreSQL.
+- **V4, V5, and V6 development migrations.** Apply them only with approval, a restorable baseline, and pre- and post-migration checks. Fresh V1–V6 and populated upgrades from V3 have been verified in disposable PostgreSQL. The recorded development schema remains V3.
+- **Legacy ownership backfill and V7.** Rehearse and explicitly approve repository-to-account assignments. Verify each assignment, zero unassigned rows, and no per-owner duplicates. Coordinate the application and constraint cutover before adding executable V7. Unassigned rows stay inaccessible.
 - **Controlled Java re-indexing.** Review the dry run, including fallback and unverifiable files, then run an approved canary. Verify source revisions, chunks, and embeddings before expanding.
 - **Indexing job recovery.** Define and verify recovery for interrupted jobs left in `RUNNING`. Safe file publication and retries are already covered. Persisted job-state recovery is still outstanding.
 - **Live Gemini verification.** Run the opt-in smoke test with approved credentials and synthetic input. Offline tests use provider doubles.
