@@ -23,16 +23,16 @@ The upgrade release gate is an explicitly approved Java-only preflight on the in
 
 ## Milestone C sequence
 
-The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded clean offline run. C1 established the design. C2 completed local registration and persistence. The [security and ownership architecture](ARCHITECTURE.md) distinguishes the implementation from the C3–C9 plan.
+The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded clean offline run. C1 established the design. C2 completed local registration and persistence. C3 completed internal credential authentication. The [security and ownership architecture](ARCHITECTURE.md) distinguishes the implementation from the C4–C9 plan.
 
 | Stage | Planned deliverable and exit criteria |
 | --- | --- |
 | C1 | Review the proposed security architecture, schema and migration approach. |
 | C2 | Accepted for local development. V5 user storage, the JPA entity and repository, validated registration, BCrypt cost 12, safe HTTP responses, and real duplicate handling are implemented. |
-| C3 | Add login with safe DTOs, BCrypt verification and enabled-account checks. Benchmark the production BCrypt work factor. |
-| C4 | Configure stateless Spring Security resource-server authentication with Nimbus, HS256 and short-lived access tokens. Verify issuer, audience, expiration, signature, UUID subject and enabled-account checks. |
-| C5 | Expand the schema with nullable ownership in V6. Rehearse the legacy backfill and require explicit approval before assigning legacy repositories. |
-| C6 | Apply service-level ownership checks across repositories and child resources, including cross-repository queries and deferred indexing jobs. |
+| C3 | Complete for local development. Internal credential authentication uses Spring Security Core and Crypto 7.0.7, separate login validation, BCrypt verification, account checks, and credential erasure. |
+| C4 | Connect the public login endpoint and HTTP authentication failure mapping. Implement JWT issuance and validation with Nimbus, HS256 and short-lived access tokens. Verify issuer, audience, expiration, signature, UUID subject and enabled-account checks. |
+| C5 | Configure the stateless Spring Security filter chain and resource-server integration. |
+| C6 | Introduce repository ownership with nullable `owner_user_id` in V6, rehearse legacy backfill, and require explicit approval before assigning legacy repositories. Apply service-level ownership checks across repositories and child resources, including cross-repository queries and deferred indexing jobs. |
 | C7 | Retire external global vector search. Preserve internal vector retrieval and repository-scoped keyword, semantic, hybrid, and RAG functionality. Harden request boundaries with default-deny routing, minimal health exposure, sanitized 401/403 and concealed 404, restricted CORS, bearer-only CSRF policy, login rate limiting and provider/source controls. |
 | C8 | Verify authentication, cross-user isolation, migrations and endpoint coverage with disposable fixtures, including invalid tokens, disabled accounts, unassigned rows, and direct child-ID access. |
 | C9 | Close the acceptance items below and review readiness before enabling any broader access. |
@@ -43,11 +43,17 @@ Keep the environment private through the nullable-ownership transition. Protecte
 
 On 2026-11-29, the targeted offline integration run passed **6 tests** and the final clean offline backend run passed **219 tests**, both with zero failures, errors or skips. Fresh V1–V5 and populated V3–V5 migration paths passed in disposable PostgreSQL. The tests verified Flyway validation, preservation of legacy data and V4 metadata, V5 defaults and constraints, Hibernate mapping, real BCrypt persistence, and transaction boundaries. The forced duplicate race produced one success, one sanitized duplicate error, and one stored user. Both database paths used the fixture-owned loopback cluster. The fixture removed its cluster directory after each run.
 
-V5 remains verified only in disposable PostgreSQL. The recorded development database remains at V3. Production BCrypt benchmarking, login rate limiting, and the remaining C3–C9 work are pending.
+V5 remains verified only in disposable PostgreSQL. The recorded development database remains at V3.
+
+### C3 verification
+
+The verified offline baseline includes **5** new login DTO tests, **10** standalone authentication tests, **3** disposable PostgreSQL authentication integration tests, and **237** tests in the clean backend regression suite. All passed with zero failures, errors, or skips. The integration tests exercised the real provider and encoder, credential erasure, repeat authentication, and the `Propagation.NEVER` boundary. The development database was untouched and remains at the recorded V3 checkpoint.
+
+C3 acceptance covers internal credential authentication for local development. A public login endpoint, JWT issuance and validation (C4), HTTP authentication failure mapping, the security filter chain (C5), and repository ownership (C6) are pending. Production BCrypt benchmarking and login rate limiting remain open. Public deployment remains blocked.
 
 ### Outstanding acceptance tasks
 
-- **V4 development migration.** Apply V4 only with approval, a restorable baseline, and pre- and post-migration checks. The populated V3-to-V4 transition has been verified in disposable PostgreSQL.
+- **V4 and V5 development migrations.** Apply them only with approval, a restorable baseline, and pre- and post-migration checks. The populated V3-to-V5 transition has been verified in disposable PostgreSQL.
 - **Controlled Java re-indexing.** Review the dry run, including fallback and unverifiable files, then run an approved canary. Verify source revisions, chunks, and embeddings before expanding.
 - **Indexing job recovery.** Define and verify recovery for interrupted jobs left in `RUNNING`. Safe file publication and retries are already covered. Persisted job-state recovery is still outstanding.
 - **Live Gemini verification.** Run the opt-in smoke test with approved credentials and synthetic input. Offline tests use provider doubles.

@@ -15,11 +15,16 @@ public final class PasswordPolicy {
     }
 
     public static boolean isValid(String password) {
-        return password != null
-                && password.length() <= MAX_UTF8_BYTES
+        return isValidCredentialInput(password)
                 && password.codePointCount(0, password.length()) >= MIN_CODE_POINTS
+                && password.codePoints().anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point));
+    }
+
+    public static boolean isValidCredentialInput(String password) {
+        return password != null
+                && !password.isEmpty()
+                && password.length() <= MAX_UTF8_BYTES
                 && password.indexOf('\0') < 0
-                && password.codePoints().anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point))
                 && StandardCharsets.UTF_8.newEncoder().canEncode(password)
                 && password.getBytes(StandardCharsets.UTF_8).length <= MAX_UTF8_BYTES;
     }

@@ -200,7 +200,7 @@ DTOs define API contracts.
 
 
 
-## 7. Account registration and planned authentication
+## 7. Account registration and credential authentication
 
 ### Implemented in C2
 
@@ -210,13 +210,23 @@ DTOs define API contracts.
 
 Success returns HTTP 201 with `UserResponse` (`id`, `displayName`, `email`, `role`, and `createdAt`). Invalid input returns HTTP 400, with password violations under `validationErrors.password`. Duplicates return generic HTTP 409 and unexpected failures return generic HTTP 500. Response bodies omit raw passwords, hashes, and SQL details.
 
-### Planned login and access tokens
+### Internal credential authentication implemented in C3
 
-Check that the account is enabled at login and when resolving the subject for protected requests. Use a generic login failure for unknown accounts, wrong passwords, and disabled accounts. Login rate limiting and repository ownership authorization remain planned.
+Spring Security Core and Crypto 7.0.7 supply the authentication components. `LoginRequest` canonicalizes and validates email as registration does. The password is JSON write-only and preserved exactly. Login rejects null, empty, malformed Unicode, NUL, and values over 72 UTF-8 bytes. It accepts short and whitespace-only nonempty input for verification. Registration's password creation rules remain separate.
+
+`CustomUserDetailsService` looks up the normalized email through `UserRepository` and creates a fresh `UserPrincipal` for each lookup. The principal copies the internal UUID, account status, persisted role and BCrypt hash. It derives immutable authorities from the role and omits the hash from JSON and diagnostic text. `ProviderManager` delegates to `DaoAuthenticationProvider`, which checks account status and verifies the password with the existing BCrypt cost-12 encoder.
+
+`AuthenticationService` validates direct calls and delegates to the manager. `Propagation.NEVER` rejects an existing transaction, keeping BCrypt verification outside a transaction opened at the service boundary. The service returns a credential-free `AuthenticatedUser` containing the UUID, normalized email, and trusted role. The manager erases successful token credentials and the principal's hash reference. The service also clears the request token and returned credential container in `finally`. Erasure drops references from those objects. The immutable request string cannot be zeroed this way, and the persisted BCrypt hash remains available for future authentication.
+
+Unknown accounts, wrong passwords, and disabled accounts produce the same application-level `Invalid credentials` failure. Infrastructure errors retain their classification. The DAO provider preserves Spring Security's dummy BCrypt comparison for unknown users. Database lookup paths, stored hash cost, and warm-up can still produce timing differences. Login rate limiting and production cost benchmarking remain deployment gates.
+
+### Planned public authentication and authorization
+
+A public login endpoint and HTTP authentication failure mapping are pending. C4 covers JWT issuance and validation. C5 introduces the security filter chain. C6 covers repository ownership and service-level authorization. Keep the backend private through those stages.
 
 Use stateless Spring Security OAuth2 Resource Server bearer-token validation and Nimbus JWT encoding and decoding. Pin HS256 and require externally supplied, cryptographically random key material of at least 256 bits. Reject missing or undersized key material at startup. Store signing material in deployment secret management, separate from database, GitHub and Gemini credentials. Distribute it only to trusted application instances and plan key rotation before deployment.
 
-Issue access tokens for 15 minutes with an internal user UUID as `sub`. Require a valid signature, expected issuer and audience, and an expiration claim. Validate time claims and reject invalid subjects. Derive authorization from the current enabled account and its server-controlled role. Refresh tokens are deferred. Clients sign in again after expiration.
+Issue access tokens for 15 minutes with an internal user UUID as `sub`. Require a valid signature, expected issuer and audience, and an expiration claim. Validate time claims and reject invalid subjects. Resolve the subject against the current enabled account and derive authorization from its server-controlled role. Refresh tokens are deferred. Clients sign in again after expiration.
 
 ## 8. Repository Architecture
 
