@@ -228,9 +228,22 @@ Spring Security OAuth2 JOSE 7.0.7 uses Nimbus JOSE + JWT 10.4. Both encoder and 
 
 Access tokens contain only canonical internal UUID `sub`, `iss` (`codecommit-ai`), `aud` (`codecommit-ai-api`), whole-second `iat` and `exp`, and the persisted `USER` role. The decoder verifies the signature, issuer, audience, claim types, canonical UUID, and role. Expiration must follow issuance and fall within 15 minutes of it. The clock allows five seconds of future drift for `iat` and optional `nbf`. Expiration is strict. Signed numeric dates must round-trip exactly to avoid lossy timestamp conversions. Decoder failures omit token content.
 
-### Planned bearer enforcement and ownership
+### Bearer enforcement implemented in C5
 
-C5 adds the resource-server filter chain and checks the current enabled account on protected requests. C6 adds repository ownership and service-level authorization. Keep the backend private through those stages. Access tokens are stateless and have no individual revocation mechanism in C4. Refresh tokens remain deferred. Clients sign in again after expiration. Plan key rotation before public deployment.
+Spring Security 7.0.7 OAuth2 Resource Server wires its standard bearer filter and JWT authentication provider to the C4 decoder. Credential login retains the C3 DAO provider and manager. After cryptographic validation, a bearer request looks up the subject UUID and checks account existence, enabled status, identity, and consistency with the supported persisted role. The request principal contains only safe account details, exposes the internal UUID as its name, and receives `ROLE_USER` from the persisted role. There is one short account lookup per authenticated request. The bearer path does not call BCrypt.
+
+The filter chain operates with `STATELESS`, a null security context repository, and request caching disabled. Form login, HTTP Basic, remember-me, and default logout are disabled. The chain registers the standard bearer filter in its framework-defined position. Spring Security 7.0.7's resource-server DSL also installs DPoP and protected-resource metadata filters, so this bearer-only configuration wires the bearer filter and JWT provider directly. It rejects tokens with confirmation claims to prevent sender-constrained credentials from being treated as ordinary bearer tokens. The Actuator web extension suppresses component details and health group names even if local settings request them. ERROR and FORWARD dispatches are denied. The security handlers write JSON directly so they do not require another error dispatch.
+
+| Method and path | C5 access |
+| --- | --- |
+| `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | Public |
+| `GET /actuator/health` | Public and status only |
+| `GET /api/v1/auth/me` | Valid bearer token and live enabled account |
+| All other routes and method variants | Denied |
+
+`GET /api/v1/auth/me` returns the safe `UserResponse` from the request principal and sends `Cache-Control: no-store`. Missing or invalid authentication produces JSON 401 and a sanitized `WWW-Authenticate: Bearer` challenge. Invalid tokens and missing or disabled accounts share the `invalid_token` challenge. Authenticated denials return JSON 403. Account lookup infrastructure failures return a generic JSON 500. Malformed bearer transport requests classified as `invalid_request` return a sanitized 400. Credential-login errors retain the C4 contract.
+
+Repository, GitHub, search, chat, indexing, embedding, global vector search, and other Actuator routes remain blocked until C6 ownership and C7 API rules are ready. Authentication alone provides no repository isolation. Access tokens expire after 15 minutes. Live account checks reject tokens for disabled and deleted accounts. Individual token revocation and refresh tokens are deferred. Plan key rotation before public deployment.
 
 ## 8. Repository Architecture
 
@@ -1331,7 +1344,7 @@ Deny endpoints by default. Explicitly allow anonymous registration, login, and a
 
 Enforce ownership in the service layer for repository, file, chunk, job, search, chat, indexing, and embedding operations before returning data, making provider calls, or writing changes. Resolve files and jobs through their repository, chunks through their file, and embeddings through their chunk. Scope collection and vector queries by the authenticated user's UUID before ranking and limiting. Recheck ownership for deferred jobs before execution. Treat missing, unassigned, and other users' repositories or descendants identically with a concealed HTTP 404. Return standard sanitized HTTP 401 for missing or invalid credentials and HTTP 403 for an authenticated principal denied an otherwise accessible action.
 
-Restrict CORS to configured trusted origins, required methods, and required headers. The planned API uses bearer tokens in the Authorization header, with no session cookies or other ambient browser credentials. Disable CSRF protection for that bearer-only API on this basis and revisit the decision if cookie authentication is introduced. Rate-limit login by normalized account and client address, with trusted-proxy configuration and a generic HTTP 429 response.
+C5 configures CORS through the security filter chain using explicit trusted origins from `CORS_ALLOWED_ORIGINS`, defaulting to `http://localhost:5173` for local development. Only GET and POST with Authorization and Content-Type headers are allowed, and credentialed cookies are disabled. The bearer-only API uses explicit Authorization headers and disables CSRF protection. Revisit that decision if cookie or browser HTTP Basic authentication is introduced. CORS governs browser cross-origin access. The endpoint rules govern authorization independently. Rate limiting for login and registration remains planned.
 
 Keep provider credentials server-side. Restrict imports to public GitHub repositories until the application supports user-scoped GitHub authorization and verifies private-repository access. A shared server token confers no permission to import private content. Enforce ownership before retrieving source for search, chat or embedding. Keep source, prompts, tokens and upstream error bodies out of routine logs, and require an approved policy for sending sensitive source to external providers.
 

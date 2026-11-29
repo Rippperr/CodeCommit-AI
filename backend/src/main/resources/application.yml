@@ -5,8 +5,20 @@ spring:
       data-source-properties:
         logServerErrorDetail: false
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+
 codecommit:
   auth:
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
     jwt:
       secret-base64: ${JWT_SECRET_BASE64:}
       issuer: codecommit-ai
