@@ -1,5 +1,6 @@
 package com.codecommitai.repositoryfile.service;
 
+import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.github.dto.GitHubTreeResponse;
 import com.codecommitai.github.service.GitHubService;
 import com.codecommitai.repository.dto.RepositoryFileChangeSet;
@@ -7,6 +8,7 @@ import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.repository.RepositoryRepository;
 import com.codecommitai.repositoryfile.entity.RepositoryFile;
 import com.codecommitai.repositoryfile.repository.RepositoryFileRepository;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 
@@ -82,7 +84,6 @@ public class RepositoryFileService {
             ".gitattributes",
             ".dockerignore",
             ".editorconfig",
-            ".npmrc",
             ".nvmrc",
             ".prettierrc",
             ".eslintrc",
@@ -147,6 +148,9 @@ public class RepositoryFileService {
         if (branch == null || branch.isBlank()) {
             branch = "main";
         }
+        if (!SensitiveSourcePolicy.allowedHttpPath(branch)) {
+            throw new ResourceNotFoundException("Source unavailable");
+        }
 
         GitHubTreeResponse tree = readTree.apply(branch);
 
@@ -161,17 +165,24 @@ public class RepositoryFileService {
         for (var entry : tree.tree()) {
             if (entry == null || entry.path() == null || entry.path().isBlank() || !paths.add(entry.path())
                     || entry.type() == null || !Set.of("blob", "tree", "commit").contains(entry.type())
-                    || entry.sha() == null || entry.sha().isBlank()) {
+                    || entry.sha() == null || entry.sha().isBlank() || !SensitiveSourcePolicy.safeText(entry.sha())) {
                 throw new IllegalStateException("Invalid GitHub tree entry");
             }
-            if (!entry.type().equals("blob") || !isSupportedFile(entry.path())) continue;
-            RepositoryFile previous = active.remove(entry.path());
+            if (!entry.type().equals("blob") || !("100644".equals(entry.mode()) || "100755".equals(entry.mode()))
+                    || entry.size() == null || entry.size() < 0 || entry.size() > SensitiveSourcePolicy.MAX_SOURCE_BYTES
+                    || !isSupportedFile(entry.path())) continue;
+            RepositoryFile previous = active.get(entry.path());
             if (previous != null && entry.sha().equals(previous.getGithubSha())
-                    && (previous.getChunkerVersion() > 0 || (previous.getContent() != null
-                    && RepositoryFileContentService.matchesBlob(previous.getContent().getBytes(StandardCharsets.UTF_8), entry.sha())))) {
-                unchanged.add(previous);
+                    && previous.getContent() != null
+                    && (previous.getChunkerVersion() > 0
+                    || RepositoryFileContentService.matchesBlob(previous.getContent().getBytes(StandardCharsets.UTF_8), entry.sha()))) {
+                if (SensitiveSourcePolicy.allowedPath(previous.getFileName())
+                        && SensitiveSourcePolicy.safeSource(previous.getPath(), previous.getContent())) {
+                    unchanged.add(active.remove(entry.path()));
+                }
                 continue;
             }
+            active.remove(entry.path());
             // Candidates are detached. Discovery must never dirty an active JPA entity.
             var candidate = createRepositoryFile(repository, entry);
             candidate.setPendingGithubSha(entry.sha());
@@ -237,7 +248,7 @@ public class RepositoryFileService {
 
     private boolean isSupportedFile(String path) {
 
-        if (path == null || path.isBlank()) {
+        if (!SensitiveSourcePolicy.allowedPath(path)) {
             return false;
         }
 

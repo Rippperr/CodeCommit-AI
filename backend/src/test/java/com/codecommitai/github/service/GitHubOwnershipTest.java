@@ -8,6 +8,7 @@ import com.codecommitai.exception.InvalidRequestException;
 import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.github.client.GitHubClient;
 import com.codecommitai.github.dto.GitHubRepositoryResponse;
+import com.codecommitai.github.dto.GitHubTreeResponse;
 import com.codecommitai.github.dto.ImportRepositoryRequest;
 import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.repository.RepositoryRepository;
@@ -96,6 +97,8 @@ class GitHubOwnershipTest {
         assertThrows(ResourceNotFoundException.class, () -> github.getOwnedRepositoryTree("namespace", "project", "main"));
         verify(client, never()).getContents(any(), any(), any());
         verify(client, never()).getPublicRepositoryTree(any(), any(), any());
+        when(client.getPublicRepositoryTree("namespace", "project", "main"))
+                .thenReturn(new GitHubTreeResponse("tree", new GitHubTreeResponse.TreeEntry[0], false));
         github.getOwnedRepositoryTree("namespace", "project", "main");
         verify(client).getPublicRepositoryTree("namespace", "project", "main");
         verify(client, never()).getRepositoryTree(any(), any(), any());
@@ -111,10 +114,12 @@ class GitHubOwnershipTest {
         when(repositories.findByFullNameAndOwnerUserId("namespace/project", applicationOwner)).thenReturn(Optional.of(owned));
         when(client.getRepository("namespace", "project")).thenReturn(upstream(false), upstream(true),
                 upstream(false), upstream(true));
+        when(client.getPublicRepositoryTree("namespace", "project", "main"))
+                .thenReturn(new GitHubTreeResponse("tree", new GitHubTreeResponse.TreeEntry[0], false));
         assertThrows(ResourceNotFoundException.class, () -> github.getContents("namespace", "project", ""));
         assertThrows(ResourceNotFoundException.class, () -> github.getOwnedRepositoryTree("namespace", "project", "main"));
-        verify(client).getContents("namespace", "project", "");
-        verify(client).getPublicRepositoryTree("namespace", "project", "main");
+        verify(client, never()).getContents(anyString(), anyString(), anyString());
+        verify(client, times(2)).getPublicRepositoryTree("namespace", "project", "main");
         verify(client, never()).getRepositoryTree(any(), any(), any());
     }
 

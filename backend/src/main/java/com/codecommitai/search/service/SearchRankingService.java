@@ -105,7 +105,7 @@ public class SearchRankingService {
                 result.exactSymbolMatch() ? 1.0 : score,
                 result.keywordScore(),
                 result.semanticScore(),
-                result.exactSymbolMatch(), result.adjacentCallableSegment(), result.repositoryId()
+                result.exactSymbolMatch(), result.adjacentCallableSegment(), result.repositoryId(), result.chunkId()
         );
     }
 

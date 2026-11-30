@@ -13,6 +13,8 @@ import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.service.RepositoryOwnershipService;
 import com.codecommitai.repository.service.RepositoryService;
 import com.codecommitai.support.PostgresIntegrationTest;
+import com.codecommitai.search.service.KeywordSearchService;
+import com.codecommitai.security.source.StoredEvidencePolicy;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,8 @@ class SearchChatSecurityIntegrationTest extends PostgresIntegrationTest {
     @Autowired private RepositoryService repositories;
     @Autowired private RepositoryOwnershipService ownership;
     @Autowired private CurrentUser currentUser;
+    @Autowired private KeywordSearchService keyword;
+    @Autowired private StoredEvidencePolicy evidence;
     @Autowired @Qualifier("requestMappingHandlerMapping") private RequestMappingHandlerMapping routes;
 
     @Test
@@ -203,6 +207,76 @@ class SearchChatSecurityIntegrationTest extends PostgresIntegrationTest {
         verifyNoInteractions(embeddings, textProvider);
     }
 
+    @Test
+    void wholeFileEvidenceBlocksLegacyUnsafeAndProhibitedPathsAcrossSearchChatAndMaintenance() throws Exception {
+        var owner = account();
+        UUID repo = repository(owner);
+        UUID file = seed(repo, OWNED, false);
+        // The retrieved fragment is harmless on its own. The complete stored file is not.
+        db.update("update repository_files set content=? where id=?",
+                OWNED + "\n-----BEGIN PRIVATE KEY-----\nnonfunctional\n", file);
+        UUID prohibited = seed(repo, OTHER, true, "nested/.env.local");
+        UUID chunk = db.queryForObject("select id from code_chunks where repository_file_id=?", UUID.class, file);
+        when(embeddings.generateEmbedding(QUERY)).thenReturn(vector(false));
+        for (String mode : List.of("keyword", "semantic", "hybrid")) {
+            mvc.perform(search(repo, mode, bearer(owner))).andExpect(status().isOk())
+                    .andExpect(content().json("[]"));
+        }
+        mvc.perform(chat(repo, bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.sources.length()").value(0));
+        mvc.perform(auth(post("/api/v1/files/" + file + "/chunks"), bearer(owner)))
+                .andExpect(status().isNotFound());
+        mvc.perform(auth(post("/api/v1/chunks/" + chunk + "/embedding"), bearer(owner)))
+                .andExpect(status().isNotFound());
+        mvc.perform(auth(post(ROOT + repo + "/embeddings"), bearer(owner))).andExpect(status().isNotFound());
+        mvc.perform(auth(post(ROOT + repo + "/java-upgrade"), bearer(owner))).andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+        assertEquals(2L, db.queryForObject("select count(*) from repository_files where id in (?,?)",
+                Long.class, file, prohibited));
+        verify(embeddings, never()).generateEmbeddings(anyList());
+        verifyNoInteractions(textProvider);
+    }
+
+    @Test
+    void rejectsUnsafeUserTextAndWithholdsGeneratedCredentialsWithoutEchoing() throws Exception {
+        var owner = account();
+        UUID repo = repository(owner);
+        seed(repo, OWNED, false);
+        String synthetic = "nonfunctional-user-fixture";
+        mvc.perform(auth(post(ROOT + repo + "/search").param("type", "semantic")
+                        .param("query", "password=\"" + synthetic + "\""), bearer(owner)))
+                .andExpect(status().isBadRequest()).andExpect(content().string(not(containsString(synthetic))));
+        mvc.perform(chat(repo, bearer(owner)).content("{\"question\":\"password=" + synthetic + "\"}"))
+                .andExpect(status().isBadRequest()).andExpect(content().string(not(containsString(synthetic))));
+        verifyNoInteractions(embeddings, textProvider);
+
+        when(embeddings.generateEmbedding(QUERY)).thenReturn(vector(false));
+        when(textProvider.generateText(anyString())).thenReturn("password=\"" + synthetic + "\"");
+        mvc.perform(chat(repo, bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("The generated answer was withheld by the sensitive content policy."))
+                .andExpect(jsonPath("$.sources.length()").value(0))
+                .andExpect(content().string(not(containsString(synthetic))));
+    }
+
+    @Test
+    void rejectsUnsafeNeighborBeforePromptEvenWhenWholeFileIsSafe() throws Exception {
+        var owner = account();
+        UUID repo = repository(owner);
+        UUID file = seed(repo, OWNED, false);
+        db.update("""
+                insert into code_chunks(repository_file_id,chunk_index,start_line,end_line,content)
+                values (?,1,2,2,?)
+                """, file, "password=\"nonfunctional-neighbor-value\"");
+        when(embeddings.generateEmbedding(QUERY)).thenReturn(vector(false));
+        when(textProvider.generateText(anyString())).thenReturn("Answer [S1]");
+        mvc.perform(chat(repo, bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.sources.length()").value(1));
+        var prompt = ArgumentCaptor.forClass(String.class);
+        verify(textProvider).generateText(prompt.capture());
+        assertTrue(prompt.getValue().contains(OWNED));
+        assertFalse(prompt.getValue().contains("nonfunctional-neighbor-value"));
+    }
+
     private MockHttpServletRequestBuilder search(UUID repo, String mode, String token) {
         return auth(post(ROOT + repo + "/search").param("query", QUERY).param("type", mode).param("limit", "1"), token);
     }
@@ -227,6 +301,25 @@ class SearchChatSecurityIntegrationTest extends PostgresIntegrationTest {
         return "Bearer " + tokens.issue(identity).accessToken();
     }
 
+    @Test
+    void aChunkIdCannotApproveAStaleFragmentAgainstChangedWholeSource() {
+        UUID repo = repository(account());
+        UUID file = seed(repo, OWNED, false);
+        db.update("update repository_files set content=? where id=?",
+                OWNED + "\n-----BEGIN PRIVATE KEY-----\nnonfunctional\n", file);
+        var before = keyword.search(repo, QUERY, 1);
+        assertEquals(1, before.size());
+        assertTrue(evidence.filter(repo, before).isEmpty());
+
+        String replacement = "class Replacement { String name = \"needle\"; }";
+        db.update("update repository_files set content=? where id=?", replacement, file);
+        db.update("update code_chunks set content=? where id=?", replacement, before.getFirst().chunkId());
+        assertTrue(evidence.filter(repo, before).isEmpty());
+        var current = keyword.search(repo, QUERY, 1);
+        assertEquals(before.getFirst().chunkId(), current.getFirst().chunkId());
+        assertEquals(current, evidence.filter(repo, current));
+    }
+
     private UUID repository(AuthenticatedUser owner) {
         UUID id = UUID.randomUUID();
         db.update("""
@@ -237,7 +330,11 @@ class SearchChatSecurityIntegrationTest extends PostgresIntegrationTest {
     }
 
     private UUID seed(UUID repo, String source, boolean stronger) {
-        UUID file = seedSearchFile(repo, "Same.java");
+        return seed(repo, source, stronger, "Same.java");
+    }
+
+    private UUID seed(UUID repo, String source, boolean stronger, String path) {
+        UUID file = seedSearchFile(repo, path);
         db.update("update repository_files set content=? where id=?", source, file);
         db.update("update code_chunks set content=?, symbol_name=? where repository_file_id=?",
                 source, stronger ? QUERY : null, file);

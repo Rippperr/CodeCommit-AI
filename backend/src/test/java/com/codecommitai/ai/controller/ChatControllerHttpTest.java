@@ -5,6 +5,7 @@ import com.codecommitai.ai.service.ChatService;
 import com.codecommitai.search.controller.SearchController;
 import com.codecommitai.repository.service.PublicRepositoryAccess;
 import com.codecommitai.search.service.AuthorizedSearchService;
+import com.codecommitai.security.source.StoredEvidencePolicy;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.KeywordSearchService;
 import com.codecommitai.search.service.SemanticSearchService;
@@ -38,6 +39,7 @@ class ChatControllerHttpTest {
     @MockitoBean SemanticSearchService semantic;
     @MockitoBean HybridSearchService hybrid;
     @MockitoBean PublicRepositoryAccess access;
+    @MockitoBean StoredEvidencePolicy evidence;
 
     @Test
     void rejectsOversizedQuestion() throws Exception {

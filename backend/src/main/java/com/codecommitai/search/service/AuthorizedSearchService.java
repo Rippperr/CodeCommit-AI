@@ -3,6 +3,8 @@ package com.codecommitai.search.service;
 import com.codecommitai.exception.InvalidRequestException;
 import com.codecommitai.repository.service.PublicRepositoryAccess;
 import com.codecommitai.repository.dto.RepositoryEvidence;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
+import com.codecommitai.security.source.StoredEvidencePolicy;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -15,13 +17,15 @@ public class AuthorizedSearchService {
     private final KeywordSearchService keyword;
     private final SemanticSearchService semantic;
     private final HybridSearchService hybrid;
+    private final StoredEvidencePolicy evidence;
 
     public AuthorizedSearchService(PublicRepositoryAccess access, KeywordSearchService keyword,
-                                   SemanticSearchService semantic, HybridSearchService hybrid) {
+                                   SemanticSearchService semantic, HybridSearchService hybrid, StoredEvidencePolicy evidence) {
         this.access = access;
         this.keyword = keyword;
         this.semantic = semantic;
         this.hybrid = hybrid;
+        this.evidence = evidence;
     }
 
     public List<? extends RepositoryEvidence> search(UUID repositoryId, String query, String type, int limit) {
@@ -34,10 +38,11 @@ public class AuthorizedSearchService {
             throw new InvalidRequestException("Unsupported search type");
         }
         access.require(repositoryId);
+        SensitiveSourcePolicy.requireUserText(query);
         return switch (mode) {
-            case "keyword" -> RepositoryEvidence.requireScope(repositoryId, keyword.search(repositoryId, query, limit));
-            case "semantic" -> RepositoryEvidence.requireScope(repositoryId, semantic.search(repositoryId, query, limit));
-            case "hybrid" -> RepositoryEvidence.requireScope(repositoryId, hybrid.search(repositoryId, query, limit));
+            case "keyword" -> evidence.filter(repositoryId, keyword.search(repositoryId, query, limit));
+            case "semantic" -> evidence.filter(repositoryId, semantic.search(repositoryId, query, limit));
+            case "hybrid" -> evidence.filter(repositoryId, hybrid.search(repositoryId, query, limit));
             default -> throw new IllegalStateException("Unrecognized search mode");
         };
     }

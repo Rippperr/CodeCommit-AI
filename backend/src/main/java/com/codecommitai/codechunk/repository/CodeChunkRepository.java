@@ -3,6 +3,7 @@ package com.codecommitai.codechunk.repository;
 
 import com.codecommitai.codechunk.entity.CodeChunk;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.EntityGraph;
 
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,6 +21,7 @@ public interface CodeChunkRepository
             """)
     Optional<UUID> findOwnedChunkRepositoryId(UUID id, UUID ownerId);
 
+    @EntityGraph(attributePaths = "repositoryFile")
     Optional<CodeChunk> findByIdAndRepositoryFileRepositoryId(UUID id, UUID repositoryId);
 
     List<CodeChunk> findAllByRepositoryFileIdOrderByChunkIndex(
@@ -50,6 +52,7 @@ public interface CodeChunkRepository
                                       @Param("chunkIndex") int chunkIndex,
                                       @Param("content") String content);
 
+    @EntityGraph(attributePaths = "repositoryFile")
     List<CodeChunk> findAllByRepositoryFileRepositoryId(
             UUID repositoryId
     );

@@ -13,8 +13,13 @@ public record VectorSearchResult(
         Integer endLine,
         String content,
         Double cosineDistance,
-        @JsonIgnore UUID repositoryId
+        @JsonIgnore UUID repositoryId,
+        @JsonIgnore UUID chunkId
 ) implements RepositoryEvidence {
+    public VectorSearchResult(String filePath, String fileName, Integer chunkIndex, Integer startLine,
+                              Integer endLine, String content, Double cosineDistance, UUID repositoryId) {
+        this(filePath, fileName, chunkIndex, startLine, endLine, content, cosineDistance, repositoryId, null);
+    }
     public VectorSearchResult(String filePath, String fileName, Integer chunkIndex, Integer startLine,
                               Integer endLine, String content, Double cosineDistance) {
         this(filePath, fileName, chunkIndex, startLine, endLine, content, cosineDistance, null);

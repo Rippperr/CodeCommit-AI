@@ -139,8 +139,8 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
 
         long importedId = uniqueGithubId();
         when(client.getRepository("fixture", "imported")).thenReturn(upstream(importedId, "imported", false));
-        when(client.getContents(eq("fixture"), eq("imported"), anyString())).thenReturn(new GitHubContentResponse[0]);
-        when(client.getPublicRepositoryTree("fixture", "imported", "main")).thenReturn(emptyTree());
+        when(client.getPublicRepositoryTree("fixture", "imported", "main")).thenReturn(treeWith("src/Foo.java", SOURCE));
+        when(client.getPublicBlob("fixture", "imported", sha(SOURCE))).thenReturn(blob(SOURCE));
         perform(post("/github/repositories/import"), owner.bearer(), Map.of("owner", "fixture", "repositoryName", "imported"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.fullName").value("fixture/imported"));
         assertEquals(owner.id(), db.queryForObject("select owner_user_id from repositories where github_id=?",
@@ -259,6 +259,42 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
         verify(github, never()).getRepositoryTree(anyString(), anyString(), anyString());
     }
 
+    @Test
+    void directSourceUsesSafeTreeMetadataAndChecksDecodedFileBeforeReturning() throws Exception {
+        var owner = account();
+        var f = fixture(owner);
+        var client = useGitHubMetadataAndReadBoundaries();
+        long id = db.queryForObject("select github_id from repositories where id=?", Long.class, f.repo());
+        when(client.getRepository("fixture", f.name())).thenReturn(upstream(id, f.name(), false));
+        String unsafe = "password=\"nonfunctional-blob-value\"";
+        var entries = new GitHubTreeResponse.TreeEntry[]{
+                new GitHubTreeResponse.TreeEntry("Safe.java", "100644", "blob", (long) SOURCE.length(),
+                        sha(SOURCE), "https://fixture.invalid/unfiltered"),
+                new GitHubTreeResponse.TreeEntry("Unsafe.java", "100644", "blob", (long) unsafe.length(), sha(unsafe), null),
+                new GitHubTreeResponse.TreeEntry(".env.local", "100644", "blob", 2L, "prohibited", null),
+                new GitHubTreeResponse.TreeEntry("Link.java", "120000", "blob", 2L, "symlink", null),
+                new GitHubTreeResponse.TreeEntry("Module", "160000", "commit", null, "submodule", null)};
+        when(client.getPublicRepositoryTree("fixture", f.name(), "main"))
+                .thenReturn(new GitHubTreeResponse("fixture-tree", entries, false));
+        when(client.getPublicBlob("fixture", f.name(), sha(SOURCE))).thenReturn(blob(SOURCE));
+        when(client.getPublicBlob("fixture", f.name(), sha(unsafe))).thenReturn(blob(unsafe));
+        String githubPath = "/github/repositories/fixture/" + f.name();
+        perform(get(githubPath + "/contents"), owner.bearer()).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].path", containsInAnyOrder("Safe.java", "Unsafe.java")))
+                .andExpect(content().string(not(containsString("fixture.invalid"))));
+        perform(get(githubPath + "/tree"), owner.bearer()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.tree[*].path", containsInAnyOrder("Safe.java", "Unsafe.java")))
+                .andExpect(content().string(not(containsString("fixture.invalid"))));
+        perform(get(githubPath + "/contents/.env.local"), owner.bearer()).andExpect(status().isNotFound());
+        perform(get(githubPath + "/contents/Link.java"), owner.bearer()).andExpect(status().isNotFound());
+        perform(get(githubPath + "/contents/Unsafe.java"), owner.bearer()).andExpect(status().isNotFound())
+                .andExpect(content().string(not(containsString("nonfunctional-blob-value"))));
+        perform(get(githubPath + "/contents/Safe.java"), owner.bearer()).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].path").value("Safe.java"));
+        verify(client, never()).getPublicBlob(eq("fixture"), eq(f.name()), eq("prohibited"));
+        verify(client, never()).getBlob(anyString(), anyString(), anyString());
+    }
+
     private GitHubClient useGitHubMetadataAndReadBoundaries() {
         var client = mock(GitHubClient.class);
         var real = new GitHubService(client, repositories, currentUser, ownership);
@@ -341,10 +377,6 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
     private GitHubRepositoryResponse upstream(long upstreamId, String name, boolean privateRepo) {
         return new GitHubRepositoryResponse(upstreamId, name, "fixture/" + name, "Test fixture", null, "main", privateRepo,
                 new GitHubRepositoryResponse.Owner("fixture"));
-    }
-
-    private GitHubTreeResponse emptyTree() {
-        return new GitHubTreeResponse("fixture-tree", new GitHubTreeResponse.TreeEntry[0], false);
     }
 
     private GitHubTreeResponse treeWith(String path, String source) throws Exception {

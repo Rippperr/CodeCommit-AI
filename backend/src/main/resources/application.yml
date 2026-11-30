@@ -15,6 +15,15 @@ management:
       show-details: never
       show-components: never
 
+github:
+  api:
+    base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
+    token: ${GITHUB_API_TOKEN:}
+
+gemini:
+  api:
+    key: ${GEMINI_API_KEY:}
+
 codecommit:
   auth:
     cors:

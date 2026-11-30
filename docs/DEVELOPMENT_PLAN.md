@@ -34,7 +34,7 @@ The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded
 | C5 | Complete. Stateless resource-server enforcement, live account checks, explicit CORS, JSON errors, and `GET /api/v1/auth/me` are verified. C7 extends the explicit allowlist. |
 | C6 | Complete for repository-level ownership. Nullable V6 ownership, current bearer identity, owner-scoped repository creation and reads, and public GitHub import and read boundaries are verified. Legacy backfill requires a rehearsal and explicit approval. |
 | C7 | Complete. Verified repository, GitHub, discovery, chunk, indexing, embedding, search, and chat authorization. External global vector search and legacy download are retired. The default-deny policy and existing authentication and CORS rules apply throughout. |
-| C8 | Protect secrets and sensitive source, then verify authentication, cross-user isolation, migrations and endpoint coverage with disposable fixtures, including invalid tokens, disabled accounts, unassigned rows, and direct child-ID access. |
+| C8 | Complete. Verified sensitive-source exclusion, cached-source controls, provider input and output checks, and external secret configuration. The pre-commit clean offline regression passed 378 tests. Existing-data remediation and deployment gates remain open. |
 | C9 | Run final security verification, close the acceptance items below, and review readiness before enabling broader access. |
 
 Keep the environment private through the nullable-ownership transition. Protected APIs must deny access to unassigned repositories and their descendants. V7 is the contract step for non-null ownership and per-user uniqueness. Introduce executable V7 only after C6 enforcement is in place, the approved backfill passes verification, and the deployment order for owner-scoped imports, lookups, and constraint changes is confirmed. Future multi-repository search must explicitly scope retrieval to the authenticated owner. Refresh tokens remain deferred.
@@ -61,7 +61,7 @@ C4 acceptance covered login and standalone JWT validation. Individual token revo
 
 Offline verification covered **65** distinct targeted tests, including **11** new security tests, **2** new disposable PostgreSQL security integration tests, and **293** tests in the clean backend regression. The final runs reported zero failures, errors, or skips. The database tests verified real registration, login, bearer enforcement, account disable and deletion, and fixture cleanup. The development database remains at the recorded V3 checkpoint.
 
-The chat/search and legacy download MVC slices explicitly exclude MockMvc filters to preserve their controller contract assertions. Signed-JWT PostgreSQL integration tests cover the actual security policy. Production BCrypt benchmarking, login and registration rate limiting, secret and sensitive-source protection (C8), and final security verification (C9) remain open. Public deployment stays blocked.
+The chat/search and legacy download MVC slices explicitly exclude MockMvc filters to preserve their controller contract assertions. Signed-JWT PostgreSQL integration tests cover the actual security policy. Production BCrypt benchmarking, login and registration rate limiting, and final security verification (C9) remain open. Public deployment stays blocked.
 
 ### C6 acceptance
 
@@ -79,9 +79,18 @@ Repository-scoped search and chat require ownership and anonymous upstream publi
 
 The offline runs passed **65** focused unit and security tests, **25** focused PostgreSQL and HTTP tests, and **32** tests in the boundary rerun. The combined clean backend regression passed **332** tests with zero failures, errors, or skips. Tests used disposable PostgreSQL and provider doubles. The development database was untouched and remains recorded at V3.
 
-Public deployment stays blocked pending C8 secret management, sensitive-source detection and protection, provider data-exposure controls and broader credential redaction, and C9 final security verification and deployment readiness. Refresh tokens and individual token revocation remain deferred.
+Public deployment stays blocked pending C9 final security verification and deployment readiness, provider privacy review, and approved operational work. Refresh tokens and individual token revocation remain deferred.
+
+### C8 acceptance
+
+The offline runs passed **91** unit and service tests, **52** PostgreSQL, HTTP, and provider-boundary tests, and **34** tests in a focused policy rerun. The combined clean regression passed **375** tests with zero failures, errors, or skips. Disposable verification covered unsafe unchanged files, atomic removal after successful publication, failure preserving stored rows, legacy evidence isolation, and independent provider guards. Development data and backups were outside the exercise. [Sensitive-source policy and remediation prerequisites](SENSITIVE_SOURCE_POLICY.md)
+
+The pre-commit review added regression tests for complete placeholder values, malformed Unicode, and stale fragments. The focused suite passed **68** tests and the clean rerun passed **378**, with zero failures, errors, or skips. The clean rerun used `-XX:TieredStopAtLevel=1` for Surefire after a native C2 compiler crash in the first run. Disposable PostgreSQL cleanup was verified.
 
 ### Outstanding acceptance tasks
+
+- **Existing-data sensitive-source remediation.** Approve a controlled audit and validate re-indexing or purge with a restorable baseline. Verify affected source, chunks, vectors, and ownership. Review retained backups separately. [Remediation prerequisites](SENSITIVE_SOURCE_POLICY.md#existing-data-remediation)
+- **Deployment privacy and abuse limits.** Review applicable provider data-processing terms, implement resource and provider abuse limits, and complete C9 final security verification.
 
 - **V4, V5, and V6 development migrations.** Apply them only with approval, a restorable baseline, and pre- and post-migration checks. Fresh V1–V6 and populated upgrades from V3 have been verified in disposable PostgreSQL. The recorded development schema remains V3.
 - **Legacy ownership backfill and V7.** Rehearse and explicitly approve repository-to-account assignments. Verify each assignment, zero unassigned rows, and no per-owner duplicates. Coordinate the application and constraint cutover before adding executable V7. Unassigned rows stay inaccessible.

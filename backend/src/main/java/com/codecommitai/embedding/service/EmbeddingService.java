@@ -7,6 +7,8 @@ import com.codecommitai.embedding.provider.EmbeddingProvider;
 import com.codecommitai.embedding.repository.EmbeddingRepository;
 import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.indexing.service.RepositoryWriter;
+import com.codecommitai.repositoryfile.entity.RepositoryFile;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -14,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,6 +44,13 @@ public class EmbeddingService {
     public List<Embedding> prepare(List<CodeChunk> candidates) {
         var result = new ArrayList<Embedding>();
         if (candidates.isEmpty()) return result;
+        var checkedFiles = Collections.newSetFromMap(new IdentityHashMap<RepositoryFile, Boolean>());
+        for (var chunk : candidates) {
+            var file = chunk.getRepositoryFile();
+            if (file == null) throw new ResourceNotFoundException("Source unavailable");
+            if (checkedFiles.add(file)) SensitiveSourcePolicy.requireSource(file.getPath(), file.getContent());
+            SensitiveSourcePolicy.requireProviderText(chunk.getContent());
+        }
         String model = provider.getModelName();
         int dimensions = provider.getDimensions();
         if (model == null || model.isBlank() || model.length() > 255 || dimensions != Embedding.STORAGE_DIMENSIONS)
@@ -88,10 +99,7 @@ public class EmbeddingService {
                 where c.id=?
                 """, UUID.class, id);
         if (repos.isEmpty()) throw new IllegalArgumentException("Code chunk not found");
-        var ticket = writer.begin(repos.getFirst());
-        var chunk = chunks.findById(id).orElseThrow(() -> new IllegalArgumentException("Code chunk not found"));
-        var prepared = prepare(List.of(chunk));
-        return refresh(ticket, prepared).getFirst();
+        return generateForChunk(id, repos.getFirst());
     }
 
     @Transactional(propagation = Propagation.NEVER)

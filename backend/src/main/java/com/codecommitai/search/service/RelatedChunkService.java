@@ -93,7 +93,7 @@ public class RelatedChunkService {
                                 null,
                                 false,
                                 "METHOD".equals(chunk.getChunkType()) || "CONSTRUCTOR".equals(chunk.getChunkType()),
-                                repositoryId
+                                repositoryId, chunk.getId()
                         );
 
                 expandedResults.putIfAbsent(

@@ -60,6 +60,51 @@ class AtomicIndexingTest extends PostgresIntegrationTest {
     private UUID job() { return indexing.startIndexing(repo).getId(); }
     private void runIndex() { assertEquals("COMPLETED", indexing.executeIndexing(job()).getStatus()); }
 
+    @Test void skipsSensitivePathsAndDecodedContentBeforeNewPublication() {
+        var blockedPath = entry("nested/.env.local", "CONFIG=nonfunctional");
+        var unsafe = entry("Unsafe.java", "class Unsafe { String password = \"fixture-only-secret\"; }");
+        var safe = entry("Safe.java", "class Safe {}");
+        tree(blockedPath, unsafe, safe);
+        runIndex();
+        assertEquals(List.of("Safe.java"), active().stream().map(row -> row.get("path")).distinct().toList());
+        assertTrue(active().stream().allMatch(row -> row.get("embedding_id") != null));
+        verify(github, never()).getBlob("test", repo.toString(), blockedPath.sha());
+        verify(embeddings, atLeastOnce()).generateEmbeddings(argThat(batch -> batch.stream()
+                .allMatch(text -> !text.contains("fixture-only-secret"))));
+        verify(embeddings, never()).generateEmbeddings(argThat(batch -> batch.stream()
+                .anyMatch(text -> text.contains("fixture-only-secret"))));
+    }
+
+    @Test void excludesUnchangedUnsafeCacheAndAtomicallyRemovesOldRevisionsAfterSuccessfulReindex() {
+        String secret = "class Cached { String password = \"fixture-only-secret\"; }";
+        var cached = legacyFile("Cached.java", secret);
+        db.update("update repository_files set chunker_version=1 where id=?", cached);
+        var switched = legacyFile("Changed.java", "class Changed {}");
+        var unchanged = entry("Cached.java", secret);
+        var changed = entry("Changed.java", "class Changed { String password = \"fixture-only-secret\"; }");
+        var safe = entry("Safe.java", "class Safe {}");
+        tree(unchanged, changed, safe);
+        runIndex();
+        assertEquals(0L, db.queryForObject("select count(*) from repository_files where id in (?,?)",
+                Long.class, cached, switched));
+        verify(github, never()).getBlob("test", repo.toString(), unchanged.sha());
+        assertEquals(List.of("Safe.java"), active().stream().map(row -> row.get("path")).distinct().toList());
+        assertEquals(1L, db.queryForObject("select writer_epoch from repositories where id=?", Long.class, repo));
+    }
+
+    @Test void providerFailureDoesNotApplyPlannedExclusionsOrDeleteValidSource() {
+        String unsafe = "class Cached { String password = \"fixture-only-secret\"; }";
+        legacyFile("Cached.java", unsafe);
+        legacyFile("Valid.java", "class Valid {}");
+        var previous = active();
+        tree(entry("Cached.java", unsafe), entry("Valid.java", "class Valid { int i; }"));
+        when(embeddings.generateEmbeddings(anyList())).thenThrow(new IllegalStateException("synthetic provider failure"));
+        UUID failed = job();
+        assertThrows(IllegalStateException.class, () -> indexing.executeIndexing(failed));
+        assertEquals("Indexing failed", indexing.getJob(failed).getErrorMessage());
+        assertEquals(previous, active());
+    }
+
     private List<Map<String,Object>> active() {
         return db.queryForList("""
                 select f.id,f.path,f.content,f.github_sha,f.chunker_version,f.chunking_outcome,

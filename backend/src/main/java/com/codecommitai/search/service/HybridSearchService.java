@@ -149,7 +149,7 @@ public class HybridSearchService {
                                 null,
                                 convertDistanceToSimilarity(
                                         result.cosineDistance()
-                                ), false, false, result.repositoryId()
+                                ), false, false, result.repositoryId(), result.chunkId()
                         )
                 );
 
@@ -168,7 +168,7 @@ public class HybridSearchService {
                                 existingResult.keywordScore(),
                                 convertDistanceToSimilarity(result.cosineDistance()),
                                 existingResult.exactSymbolMatch(), existingResult.adjacentCallableSegment(),
-                                existingResult.repositoryId()
+                                existingResult.repositoryId(), existingResult.chunkId()
                         )
                 );
             }

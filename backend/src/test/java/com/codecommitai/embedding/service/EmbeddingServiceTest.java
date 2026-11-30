@@ -2,6 +2,7 @@ package com.codecommitai.embedding.service;
 
 import com.codecommitai.codechunk.entity.CodeChunk;
 import com.codecommitai.embedding.provider.EmbeddingProvider;
+import com.codecommitai.repositoryfile.entity.RepositoryFile;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -13,8 +14,12 @@ class EmbeddingServiceTest {
     private final EmbeddingService service = new EmbeddingService(null, null, provider, null, null, null);
 
     private List<CodeChunk> chunks(int count) {
+        var file = new RepositoryFile();
+        file.setPath("Fixture.java");
+        file.setContent("class Fixture {}");
         return IntStream.range(0, count).mapToObj(i -> {
             var c = new CodeChunk();
+            c.setRepositoryFile(file);
             c.setContent("class Type" + i + " {}");
             return c;
         }).toList();

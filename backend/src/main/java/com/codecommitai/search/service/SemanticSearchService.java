@@ -1,5 +1,6 @@
 package com.codecommitai.search.service;
 
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import com.codecommitai.embedding.dto.VectorSearchResult;
 import com.codecommitai.embedding.provider.EmbeddingProvider;
 import com.codecommitai.embedding.service.VectorSearchService;
@@ -38,6 +39,7 @@ public class SemanticSearchService {
 
         String normalizedQuery =
                 normalizeQuery(query);
+        SensitiveSourcePolicy.requireUserText(normalizedQuery);
 
         int normalizedLimit =
                 normalizeLimit(limit);

@@ -7,6 +7,7 @@ import com.codecommitai.ai.provider.TextGenerationProvider;
 import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.search.dto.SearchResult;
 import com.codecommitai.repository.service.PublicRepositoryAccess;
+import com.codecommitai.security.source.StoredEvidencePolicy;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.RelatedChunkService;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,15 +42,19 @@ class ChatServiceTest {
     @Mock
     private PublicRepositoryAccess access;
 
+    @Mock
+    private StoredEvidencePolicy evidence;
+
     private ChatService chatService;
 
     @BeforeEach
     void setUp() {
+        lenient().when(evidence.filter(any(), anyList())).thenAnswer(call -> call.getArgument(1));
         chatService = new ChatService(access,
                 hybridSearchService,
                 relatedChunkService,
                 promptBuilder,
-                textGenerationProvider
+                textGenerationProvider, evidence
         );
     }
 
@@ -257,7 +262,7 @@ class ChatServiceTest {
     void chatValidatesGeneratedIdsAgainstTheEvidenceThatSurvivedSelection() {
         UUID repo = UUID.randomUUID();
         var service = new ChatService(access, hybridSearchService, relatedChunkService,
-                new CodebasePromptBuilder(), textGenerationProvider);
+                new CodebasePromptBuilder(), textGenerationProvider, evidence);
         var results = List.of(
                 new SearchResult("A.java", "A.java", 0, 1, 1, "example", 1.0, null, null, false, false, repo),
                 new SearchResult("B.java", "B.java", 0, 1, 1, "example", 0.9, null, null, false, false, repo));
@@ -275,7 +280,7 @@ class ChatServiceTest {
     void chatSkipsGenerationWhenAllRetrievedEvidenceIsUnusable() {
         UUID repo = UUID.randomUUID();
         var service = new ChatService(access, hybridSearchService, relatedChunkService,
-                new CodebasePromptBuilder(), textGenerationProvider);
+                new CodebasePromptBuilder(), textGenerationProvider, evidence);
         var results = List.of(new SearchResult("A.java", "A.java", 0, 1, 1,
                 "x".repeat(8001), 1.0, null, null, false, false, repo));
         when(hybridSearchService.search(repo, "Explain", 10)).thenReturn(results);

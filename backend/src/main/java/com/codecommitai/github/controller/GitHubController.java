@@ -51,7 +51,7 @@ public class GitHubController {
         return gitHubService.getContents(
                 owner,
                 repositoryName,
-                path == null ? "" : path
+                path == null ? "" : path.startsWith("/") ? path.substring(1) : path
         );
     }
 

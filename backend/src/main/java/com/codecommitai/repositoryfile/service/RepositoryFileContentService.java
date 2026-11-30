@@ -3,6 +3,7 @@ package com.codecommitai.repositoryfile.service;
 import com.codecommitai.github.service.GitHubService;
 import com.codecommitai.github.dto.GitHubBlobResponse;
 import com.codecommitai.repository.entity.Repository;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import org.springframework.stereotype.Service;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -25,19 +26,26 @@ public class RepositoryFileContentService {
         return decode(github.getPublicBlob(repo, sha), sha);
     }
 
-    private String decode(GitHubBlobResponse blob, String sha) {
+    public static String decode(GitHubBlobResponse blob, String sha) {
         if (blob == null || !sha.equals(blob.sha()) || blob.content() == null
-                || !"base64".equalsIgnoreCase(blob.encoding()) || blob.size() == null) {
+                || !"base64".equalsIgnoreCase(blob.encoding()) || blob.size() == null || blob.size() < 0
+                || blob.size() > SensitiveSourcePolicy.MAX_SOURCE_BYTES
+                || blob.content().length() > 2 * SensitiveSourcePolicy.MAX_SOURCE_BYTES) {
             throw new IllegalStateException("Missing or incomplete GitHub blob");
         }
-        byte[] bytes = Base64.getDecoder().decode(blob.content().replace("\r", "").replace("\n", ""));
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(blob.content().replace("\r", "").replace("\n", ""));
+        } catch (IllegalArgumentException invalidEncoding) {
+            throw new IllegalStateException("Invalid GitHub blob encoding");
+        }
         if (blob.size() != bytes.length || !matchesBlob(bytes, sha)) {
             throw new IllegalStateException("GitHub blob integrity check failed");
         }
         try {
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (CharacterCodingException e) {
-            throw new IllegalStateException("Source is not valid UTF-8", e);
+            throw new IllegalStateException("Source is not valid UTF-8");
         }
     }
 

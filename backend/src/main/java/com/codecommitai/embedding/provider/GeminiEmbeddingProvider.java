@@ -1,6 +1,7 @@
 package com.codecommitai.embedding.provider;
 
 import com.codecommitai.embedding.entity.Embedding;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import com.google.genai.Client;
 import com.google.genai.errors.ClientException;
 import com.google.genai.types.EmbedContentConfig;
@@ -107,6 +108,9 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
                             + texts.size()
             );
         }
+
+        texts = List.copyOf(texts);
+        texts.forEach(SensitiveSourcePolicy::requireProviderText);
 
         EmbedContentConfig config =
                 EmbedContentConfig.builder()

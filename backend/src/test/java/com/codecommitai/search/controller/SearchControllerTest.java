@@ -4,6 +4,7 @@ import com.codecommitai.embedding.dto.VectorSearchResult;
 import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.search.dto.SearchResult;
 import com.codecommitai.repository.service.PublicRepositoryAccess;
+import com.codecommitai.security.source.StoredEvidencePolicy;
 import com.codecommitai.search.service.AuthorizedSearchService;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.KeywordSearchService;
@@ -36,15 +37,19 @@ class SearchControllerTest {
     @Mock
     private PublicRepositoryAccess access;
 
+    @Mock
+    private StoredEvidencePolicy evidence;
+
     private SearchController searchController;
 
     @BeforeEach
     void setUp() {
+        lenient().when(evidence.filter(any(), anyList())).thenAnswer(call -> call.getArgument(1));
         searchController =
                 new SearchController(new AuthorizedSearchService(access,
                         keywordSearchService,
                         semanticSearchService,
-                        hybridSearchService
+                        hybridSearchService, evidence
                 ));
     }
 

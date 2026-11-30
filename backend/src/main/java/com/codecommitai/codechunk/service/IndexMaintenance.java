@@ -4,6 +4,7 @@ import com.codecommitai.indexing.service.RepositoryWriter;
 import com.codecommitai.repositoryfile.entity.RepositoryFile;
 import com.codecommitai.repositoryfile.repository.RepositoryFileRepository;
 import com.codecommitai.repositoryfile.service.RepositoryFileContentService;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -40,6 +41,11 @@ public class IndexMaintenance {
         }
         var results = new ArrayList<Preview>();
         for (var file : selected) {
+            if (!SensitiveSourcePolicy.safeSource(file.getPath(), file.getContent())
+                    || (file.getGithubSha() != null && !SensitiveSourcePolicy.safeText(file.getGithubSha()))) {
+                // Do not report prohibited paths, hashes, or source in the preview.
+                continue;
+            }
             if (!verified(file)) {
                 results.add(new Preview(file.getId(), file.getPath(), file.getGithubSha(), "UNVERIFIED_SOURCE", 0));
                 continue;
@@ -66,13 +72,16 @@ public class IndexMaintenance {
     }
 
     public int chunkFile(RepositoryFile file) {
+        SensitiveSourcePolicy.requireSource(file.getPath(), file.getContent());
         return rebuild(writer.begin(file.getRepository().getId()), file);
     }
 
     public int chunkRepository(UUID repo) {
         var ticket = writer.begin(repo);
         int count = 0;
-        for (var file : files.findAllByRepositoryId(repo)) count += rebuild(ticket, file);
+        for (var file : files.findAllByRepositoryId(repo)) {
+            if (SensitiveSourcePolicy.safeSource(file.getPath(), file.getContent())) count += rebuild(ticket, file);
+        }
         return count;
     }
 

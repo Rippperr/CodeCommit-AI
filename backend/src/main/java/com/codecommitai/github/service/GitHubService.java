@@ -13,7 +13,11 @@ import com.codecommitai.repository.dto.RepositoryResponse;
 import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.service.RepositoryOwnershipService;
 import com.codecommitai.repository.service.RepositoryService;
+import com.codecommitai.repositoryfile.service.RepositoryFileContentService;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import org.springframework.stereotype.Service;
+
+import java.util.Arrays;
 
 @Service
 public class GitHubService {
@@ -96,8 +100,29 @@ public class GitHubService {
             String path
     ) {
         var repository = requireOwnedGitHubRepository(owner, repositoryName);
-        requirePublicSource(repository);
-        var contents = gitHubClient.getContents(owner, repositoryName, path);
+        var metadata = requirePublicSource(repository);
+        String requested = path == null ? "" : path;
+        if (!requested.isEmpty() && !SensitiveSourcePolicy.allowedHttpPath(requested)) {
+            throw new ResourceNotFoundException("Source unavailable");
+        }
+        String branch = metadata.defaultBranch();
+        var tree = readInspectableTree(owner, repositoryName, branch == null ? "main" : branch);
+        var entries = Arrays.stream(tree.tree()).filter(GitHubService::safeEntry).toList();
+        GitHubContentResponse[] contents;
+        var target = entries.stream().filter(entry -> entry.path().equals(requested)).findFirst();
+        if (target.isPresent() && target.get().type().equals("blob")) {
+            var file = target.get();
+            var blob = gitHubClient.getPublicBlob(owner, repositoryName, file.sha());
+            SensitiveSourcePolicy.requireSource(file.path(), RepositoryFileContentService.decode(blob, file.sha()));
+            contents = new GitHubContentResponse[]{toContent(file)};
+        } else {
+            if (!requested.isEmpty() && target.isEmpty()) throw new ResourceNotFoundException("Source unavailable");
+            String prefix = requested.isEmpty() ? "" : requested + "/";
+            contents = entries.stream().filter(entry -> entry.path().startsWith(prefix)
+                            && entry.path().length() > prefix.length()
+                            && entry.path().indexOf('/', prefix.length()) < 0)
+                    .map(GitHubService::toContent).toArray(GitHubContentResponse[]::new);
+        }
         requirePublicSource(repository);
         return contents;
     }
@@ -105,9 +130,37 @@ public class GitHubService {
     public GitHubTreeResponse getOwnedRepositoryTree(String owner, String repositoryName, String branch) {
         var repository = requireOwnedGitHubRepository(owner, repositoryName);
         requirePublicSource(repository);
-        var tree = gitHubClient.getPublicRepositoryTree(owner, repositoryName, branch);
+        var tree = readInspectableTree(owner, repositoryName, branch);
+        var filtered = Arrays.stream(tree.tree()).filter(GitHubService::safeEntry)
+                .map(entry -> new GitHubTreeResponse.TreeEntry(entry.path(), entry.mode(), entry.type(),
+                        entry.size(), entry.sha(), null))
+                .toArray(GitHubTreeResponse.TreeEntry[]::new);
         requirePublicSource(repository);
+        return new GitHubTreeResponse(tree.sha(), filtered, false);
+    }
+
+    private GitHubTreeResponse readInspectableTree(String owner, String name, String branch) {
+        if (!SensitiveSourcePolicy.allowedHttpPath(branch)) throw new ResourceNotFoundException("Source unavailable");
+        var tree = gitHubClient.getPublicRepositoryTree(owner, name, branch);
+        if (tree == null || tree.tree() == null || !Boolean.FALSE.equals(tree.truncated())
+                || !SensitiveSourcePolicy.safeText(tree.sha())) {
+            throw new IllegalStateException("GitHub tree could not be inspected");
+        }
         return tree;
+    }
+
+    private static boolean safeEntry(GitHubTreeResponse.TreeEntry entry) {
+        if (entry == null || !SensitiveSourcePolicy.allowedHttpPath(entry.path())
+                || !SensitiveSourcePolicy.safeText(entry.sha())) return false;
+        return ("tree".equals(entry.type()) && "040000".equals(entry.mode()))
+                || ("blob".equals(entry.type()) && ("100644".equals(entry.mode()) || "100755".equals(entry.mode()))
+                && entry.size() != null && entry.size() >= 0 && entry.size() <= SensitiveSourcePolicy.MAX_SOURCE_BYTES);
+    }
+
+    private static GitHubContentResponse toContent(GitHubTreeResponse.TreeEntry entry) {
+        String path = entry.path();
+        return new GitHubContentResponse(path.substring(path.lastIndexOf('/') + 1), path, entry.sha(),
+                "tree".equals(entry.type()) ? "dir" : "file", entry.size(), null, null);
     }
 
     /** Caller has verified ownership and public source identity. Neither call uses shared credentials. */

@@ -1,6 +1,7 @@
 
 package com.codecommitai.ai.provider;
 
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import com.google.genai.Client;
 import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
@@ -62,6 +63,7 @@ public class GeminiTextGenerationProvider
             );
         }
 
+        SensitiveSourcePolicy.requireProviderText(prompt);
         log.info(
                 "Starting Gemini generation. Model: {}, prompt length: {}",
                 modelName,

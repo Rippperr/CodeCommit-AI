@@ -17,6 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GeminiEmbeddingProviderTest {
 
     @Test
+    void mixedUnsafeBatchFailsBeforeTouchingTheSdkOrRetrying() {
+        var client = org.mockito.Mockito.mock(Client.class);
+        var provider = new GeminiEmbeddingProvider(client, "fixture-model", 1536);
+        var failure = assertThrows(IllegalStateException.class, () ->
+                provider.generateEmbeddings(List.of("ordinary code", "api_key=\"synthetic-test-only\"")));
+        assertEquals("Provider text rejected by sensitive content policy", failure.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(client);
+    }
+
+    @Test
     void shouldExposeModelNameAndDimensions() {
         Client client = Client.builder()
                 .apiKey("test-key")

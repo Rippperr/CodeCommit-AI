@@ -78,7 +78,7 @@ public class KeywordSearchService {
                 keywordScore,
                 keywordScore,
                 null,
-                projection.getExactSymbolMatch(), false, projection.getRepositoryId()
+                projection.getExactSymbolMatch(), false, projection.getRepositoryId(), projection.getChunkId()
         );
     }
 

@@ -10,6 +10,8 @@ import com.codecommitai.repository.dto.RepositoryEvidence;
 import com.codecommitai.search.dto.SearchResult;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.RelatedChunkService;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
+import com.codecommitai.security.source.StoredEvidencePolicy;
 import static com.codecommitai.search.service.KeywordSearchService.MAX_QUERY_LENGTH;
 import org.springframework.stereotype.Service;
 
@@ -33,19 +35,21 @@ public class ChatService {
     private final RelatedChunkService relatedChunkService;
     private final CodebasePromptBuilder promptBuilder;
     private final TextGenerationProvider textGenerationProvider;
+    private final StoredEvidencePolicy evidence;
 
     public ChatService(
             PublicRepositoryAccess access,
             HybridSearchService hybridSearchService,
             RelatedChunkService relatedChunkService,
             CodebasePromptBuilder promptBuilder,
-            TextGenerationProvider textGenerationProvider
+            TextGenerationProvider textGenerationProvider, StoredEvidencePolicy evidence
     ) {
         this.access = access;
         this.hybridSearchService = hybridSearchService;
         this.relatedChunkService = relatedChunkService;
         this.promptBuilder = promptBuilder;
         this.textGenerationProvider = textGenerationProvider;
+        this.evidence = evidence;
     }
 
     public ChatResponse chat(
@@ -75,20 +79,26 @@ public class ChatService {
         }
         String retrievalQuery = normalizedQuestion.substring(0, end);
         access.require(repositoryId);
+        SensitiveSourcePolicy.requireUserText(question);
         List<SearchResult> searchResults = RepositoryEvidence.requireScope(repositoryId,
                 hybridSearchService.search(repositoryId, retrievalQuery, SEARCH_LIMIT));
         List<SearchResult> expandedResults = RepositoryEvidence.requireScope(repositoryId,
-                relatedChunkService.expand(repositoryId, searchResults));
+                relatedChunkService.expand(repositoryId, evidence.filter(repositoryId, searchResults)));
+        expandedResults = evidence.filter(repositoryId, expandedResults);
         PromptBuildResult promptBuildResult = promptBuilder.buildPrompt(normalizedQuestion, expandedResults);
 
         if (promptBuildResult.sources().isEmpty()) {
             return new ChatResponse("Insufficient repository evidence to answer this question.", List.of());
         }
 
+        SensitiveSourcePolicy.requireProviderText(promptBuildResult.prompt());
         String answer =
                 textGenerationProvider.generateText(
                         promptBuildResult.prompt()
                 );
+        if (!SensitiveSourcePolicy.safeText(answer)) {
+            return new ChatResponse("The generated answer was withheld by the sensitive content policy.", List.of());
+        }
 
         return new ChatResponse(
                 validateCitations(answer, promptBuildResult.sources()),

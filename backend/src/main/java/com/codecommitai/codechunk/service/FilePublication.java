@@ -7,6 +7,7 @@ import com.codecommitai.embedding.service.EmbeddingService;
 import com.codecommitai.indexing.service.RepositoryWriter;
 import com.codecommitai.repositoryfile.entity.RepositoryFile;
 import com.codecommitai.repositoryfile.repository.RepositoryFileRepository;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import jakarta.persistence.EntityManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,7 @@ public class FilePublication {
 
     public Plan plan(RepositoryFile snapshot, String content, String targetSha) {
         if (content == null || targetSha == null || targetSha.isBlank()) throw new IllegalArgumentException("Missing verified source");
+        SensitiveSourcePolicy.requireSource(snapshot.getPath(), content);
         byte[] sourceBytes = content.getBytes(StandardCharsets.UTF_8);
         if (!RepositoryFileContentService.matchesBlob(sourceBytes, targetSha))
             throw new IllegalArgumentException("Candidate text does not match target blob revision");

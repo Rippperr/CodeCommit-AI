@@ -9,11 +9,14 @@ import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.repository.RepositoryRepository;
 import com.codecommitai.repositoryfile.service.RepositoryFileContentService;
 import com.codecommitai.repositoryfile.service.RepositoryFileService;
+import com.codecommitai.repositoryfile.entity.RepositoryFile;
+import com.codecommitai.security.source.SensitiveSourcePolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 
 @Service
@@ -87,21 +90,31 @@ public class IndexingService {
             jobStateService.updateFileProgress(jobId, changes.totalFiles());
 
             // Confirm every required blob before publishing changes or calculating destructive effects.
-            var sources = new ArrayList<String>(changed.size());
+            var sources = new LinkedHashMap<RepositoryFile, String>();
+            var removed = new ArrayList<>(changes.deletedFiles());
             for (var file : changed) {
-                sources.add(publicSource == null ? contentService.download(file.getRepository(), file.getPendingGithubSha())
-                        : contentService.downloadPublic(publicSource, file.getPendingGithubSha()));
+                if (!SensitiveSourcePolicy.allowedPath(file.getPath())) {
+                    if (file.getId() != null) removed.add(file);
+                    continue;
+                }
+                var source = publicSource == null ? contentService.download(file.getRepository(), file.getPendingGithubSha())
+                        : contentService.downloadPublic(publicSource, file.getPendingGithubSha());
+                if (SensitiveSourcePolicy.safeSource(file.getPath(), source)) {
+                    sources.put(file, source);
+                } else if (file.getId() != null) {
+                    removed.add(file);
+                }
             }
             // Recheck visibility and identity after acquiring the tree and blobs, before publication or deletion.
             if (publicSource != null) github.requirePublicSource(publicSource);
             int count = 0;
-            for (int i = 0; i < changed.size(); i++) {
-                var file = changed.get(i);
-                var prepared = publication.prepare(file, sources.get(i), file.getPendingGithubSha());
+            for (var source : sources.entrySet()) {
+                var file = source.getKey();
+                var prepared = publication.prepare(file, source.getValue(), file.getPendingGithubSha());
                 count += publication.publish(ticket, prepared);
             }
-            publication.deleteMissing(ticket, changes.deletedFiles());
-            return jobStateService.markCompleted(ticket, jobId, changes.totalFiles(), changed.size(), count);
+            publication.deleteMissing(ticket, removed);
+            return jobStateService.markCompleted(ticket, jobId, changes.totalFiles(), sources.size(), count);
         } catch (Exception exception) {
 
             jobStateService.markFailed(jobId);

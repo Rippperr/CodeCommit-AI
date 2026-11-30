@@ -21,4 +21,5 @@ public interface KeywordSearchProjection {
     boolean getExactSymbolMatch();
 
     UUID getRepositoryId();
+    UUID getChunkId();
 }

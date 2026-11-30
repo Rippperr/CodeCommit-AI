@@ -33,6 +33,25 @@ build/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+*.jks
+*.jceks
+*.keystore
+*.tfstate
+*.tfstate.*
+.aws/
+.ssh/
+.netrc
+.git-credentials
+.pypirc
+credentials.json
+*-credentials.json
+service-account.json
+*-service-account.json
 
 # ==============================
 # Logs

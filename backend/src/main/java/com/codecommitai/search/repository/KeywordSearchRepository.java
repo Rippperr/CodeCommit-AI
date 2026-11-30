@@ -53,7 +53,7 @@ public interface KeywordSearchRepository
                            AND (q.parameters = '' OR q.parameters = regexp_replace(
                                substr(c.qualified_name, length(decl.member) + 1), '[[:space:]]+', '', 'g'))
                        ), false) AS exactSymbolMatch,
-                       lexical.relevance, rf.repository_id AS repositoryId
+                       lexical.relevance, rf.repository_id AS repositoryId, c.id AS chunkId
                 FROM repository_files rf
                 JOIN code_chunks c ON c.repository_file_id = rf.id
                 CROSS JOIN lookup q
@@ -70,7 +70,7 @@ public interface KeywordSearchRepository
                 ) lexical
                 WHERE rf.repository_id = :repositoryId
             )
-            SELECT filePath, fileName, chunkIndex, startLine, endLine, content, exactSymbolMatch, repositoryId,
+            SELECT filePath, fileName, chunkIndex, startLine, endLine, content, exactSymbolMatch, repositoryId, chunkId,
                    CAST(CASE WHEN exactSymbolMatch THEN 1.0 ELSE relevance END AS double precision) AS relevanceScore
             FROM candidates
             WHERE exactSymbolMatch OR relevance > 0

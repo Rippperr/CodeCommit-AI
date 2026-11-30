@@ -1005,6 +1005,12 @@ Impact analysis should provide structured results such as:
 
 The analysis should clearly distinguish confirmed relationships from heuristic relationships.
 
+## Sensitive source and provider exposure
+
+The local source policy applies across discovery, verified blob decoding, publication, maintenance, stored evidence, and provider requests. User-facing source access retains the C7 ownership and GitHub public-source checks. The detailed boundary inventory describes the complete-source and chunk checks, response rules, and remediation prerequisites. [Sensitive-source policy](SENSITIVE_SOURCE_POLICY.md)
+
+C8 verified 91 focused unit and service tests, 52 focused disposable PostgreSQL and provider-boundary tests, and 34 tests in the final detector and file policy rerun. The implementation baseline passed 375 clean tests. The pre-commit review passed 68 focused tests and 378 clean tests with zero failures, errors, or skips. GitHub and Gemini used test doubles for external calls, and the development database stayed at its recorded V3 checkpoint.
+
 ## 28. Database Architecture
 
 ### Implemented V5 user schema and V6 ownership foundation
@@ -1053,7 +1059,7 @@ All paths below are relative to `/api/v1`. Each listed enabled method requires a
 
 User-driven discovery and indexing verify upstream public identity by GitHub repository ID and full name before fetching the tree. Tree and blob requests omit the shared token. Indexing rechecks public identity after downloading and validating blobs, before publication or deletion. Direct contents and tree reads also recheck identity and visibility before returning the response.
 
-`PublicRepositoryAccess` verifies ownership and checks current upstream identity and public visibility before search, chat, cached-source rebuilding, Java upgrade, and embedding refresh. One anonymous metadata lookup covers the request rather than each candidate, citation, or embedding batch. The check fails closed for a private, missing, gone, or changed upstream repository and for unexpected upstream failures. These checks are point-in-time. They do not purge cached records or continuously monitor visibility, and public source can still contain sensitive data. Secret management, source protection, provider data-exposure controls, and broader log redaction remain C8 work.
+`PublicRepositoryAccess` verifies ownership and checks current upstream identity and public visibility before search, chat, cached-source rebuilding, Java upgrade, and embedding refresh. One anonymous metadata lookup covers the request rather than each candidate, citation, or embedding batch. The check fails closed for a private, missing, gone, or changed upstream repository and for unexpected upstream failures. These checks are point-in-time. They do not purge cached records or continuously monitor visibility, and public source can still contain sensitive data. C8 adds local file and content checks before exposure and provider calls. [Sensitive-source policy](SENSITIVE_SOURCE_POLICY.md)
 
 Keyword and vector retrieval apply the repository predicate before ranking and limiting. pgvector follows embedding → chunk → file → repository in one query and retains model, dimensions, and cosine-distance compatibility. Internal repository provenance comes from SQL and stays out of HTTP DTOs. Hybrid verifies both result sets before merging. RAG verifies original and expanded hits before prompt assembly. Neighbor SQL anchors the file, repository, chunk index, and content. Only prompt-selected sources receive citation IDs. Invalid model citations are replaced without database lookups, and empty evidence skips generation.
 
