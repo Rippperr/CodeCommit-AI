@@ -1,7 +1,10 @@
 package com.codecommitai.search.controller;
 
 import com.codecommitai.embedding.dto.VectorSearchResult;
+import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.search.dto.SearchResult;
+import com.codecommitai.repository.service.PublicRepositoryAccess;
+import com.codecommitai.search.service.AuthorizedSearchService;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.KeywordSearchService;
 import com.codecommitai.search.service.SemanticSearchService;
@@ -30,16 +33,19 @@ class SearchControllerTest {
     @Mock
     private HybridSearchService hybridSearchService;
 
+    @Mock
+    private PublicRepositoryAccess access;
+
     private SearchController searchController;
 
     @BeforeEach
     void setUp() {
         searchController =
-                new SearchController(
+                new SearchController(new AuthorizedSearchService(access,
                         keywordSearchService,
                         semanticSearchService,
                         hybridSearchService
-                );
+                ));
     }
 
     @Test
@@ -58,7 +64,7 @@ class SearchControllerTest {
                         "public class UserService {}",
                         0.95,
                         0.95,
-                        null
+                        null, false, false, repositoryId
                 );
 
         when(keywordSearchService.search(
@@ -112,7 +118,7 @@ class SearchControllerTest {
                         1,
                         20,
                         "public class UserService {}",
-                        0.15
+                        0.15, repositoryId
                 );
 
         when(semanticSearchService.search(
@@ -168,7 +174,7 @@ class SearchControllerTest {
                         "public class AuthService {}",
                         0.87,
                         0.90,
-                        0.82
+                        0.82, false, false, repositoryId
                 );
 
         when(hybridSearchService.search(
@@ -278,5 +284,15 @@ class SearchControllerTest {
                 semanticSearchService,
                 hybridSearchService
         );
+    }
+
+    @Test
+    void deniedRepositoryDoesNotReachAnyRetrievalMode() {
+        UUID repositoryId = UUID.randomUUID();
+        when(access.require(repositoryId)).thenThrow(new ResourceNotFoundException("Repository not found"));
+        for (String mode : List.of("keyword", "semantic", "hybrid")) {
+            assertThrows(ResourceNotFoundException.class, () -> searchController.search(repositoryId, "needle", mode, 1));
+        }
+        verifyNoInteractions(keywordSearchService, semanticSearchService, hybridSearchService);
     }
 }

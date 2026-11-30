@@ -70,7 +70,7 @@ class RelatedChunkServiceTest {
         )).thenReturn(Optional.of(file));
 
         when(codeChunkRepository
-                .findRelatedChunks(fileId, 2, original.content())).thenReturn(neighboringChunks);
+                .findRelatedChunks(repositoryId, fileId, 2, original.content())).thenReturn(neighboringChunks);
 
         List<SearchResult> results = relatedChunkService.expand(
                 repositoryId,
@@ -130,7 +130,7 @@ class RelatedChunkServiceTest {
         )).thenReturn(Optional.of(file));
 
         when(codeChunkRepository
-                .findRelatedChunks(fileId, 0, original.content())).thenReturn(chunks);
+                .findRelatedChunks(repositoryId, fileId, 0, original.content())).thenReturn(chunks);
 
         List<SearchResult> results = relatedChunkService.expand(
                 repositoryId,
@@ -179,14 +179,14 @@ class RelatedChunkServiceTest {
         )).thenReturn(Optional.of(file));
 
         when(codeChunkRepository
-                .findRelatedChunks(fileId, 2, first.content())).thenReturn(List.of(
+                .findRelatedChunks(repositoryId, fileId, 2, first.content())).thenReturn(List.of(
                         createChunk(file, 1, 101, 200, "Chunk one"),
                         createChunk(file, 2, 201, 300, "Chunk two"),
                         createChunk(file, 3, 291, 390, "Chunk three")
                 ));
 
         when(codeChunkRepository
-                .findRelatedChunks(fileId, 3, second.content())).thenReturn(List.of(
+                .findRelatedChunks(repositoryId, fileId, 3, second.content())).thenReturn(List.of(
                         createChunk(file, 2, 201, 300, "Chunk two"),
                         createChunk(file, 3, 291, 390, "Chunk three"),
                         createChunk(file, 4, 381, 450, "Chunk four")
@@ -266,6 +266,18 @@ class RelatedChunkServiceTest {
                 repositoryFileRepository,
                 codeChunkRepository
         );
+    }
+
+    @Test
+    void rejectsNeighborFromAnotherFileEvenWithAnIdenticalPath() {
+        UUID repositoryId = UUID.randomUUID();
+        var file = createFile(UUID.randomUUID(), "Same.java", "Same.java");
+        var foreign = createFile(UUID.randomUUID(), "Same.java", "Same.java");
+        var result = createSearchResult("Same.java", "Same.java", 0, 1, 1, "owned", 1.0);
+        when(repositoryFileRepository.findByRepositoryIdAndPath(repositoryId, "Same.java")).thenReturn(Optional.of(file));
+        when(codeChunkRepository.findRelatedChunks(repositoryId, file.getId(), 0, "owned"))
+                .thenReturn(List.of(createChunk(foreign, 1, 2, 2, "foreign")));
+        assertThrows(IllegalStateException.class, () -> relatedChunkService.expand(repositoryId, List.of(result)));
     }
 
     private RepositoryFile createFile(

@@ -2,6 +2,7 @@ package com.codecommitai.repositoryfile.repository;
 
 import com.codecommitai.repositoryfile.entity.RepositoryFile;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.Optional;
@@ -9,6 +10,9 @@ import java.util.UUID;
 
 public interface RepositoryFileRepository
         extends JpaRepository<RepositoryFile, UUID> {
+
+    @Query("select f from RepositoryFile f join fetch f.repository r where f.id = :id and r.ownerUserId = :ownerId")
+    Optional<RepositoryFile> findOwnedFile(UUID id, UUID ownerId);
 
     Optional<RepositoryFile> findByRepositoryIdAndPath(
             UUID repositoryId,

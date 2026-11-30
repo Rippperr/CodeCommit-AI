@@ -1,5 +1,6 @@
 package com.codecommitai.search.service;
 
+import com.codecommitai.repository.dto.RepositoryEvidence;
 import com.codecommitai.search.dto.SearchResult;
 import com.codecommitai.embedding.dto.VectorSearchResult;
 import org.springframework.stereotype.Service;
@@ -63,19 +64,10 @@ public class HybridSearchService {
                         MAX_LIMIT
                 );
 
-        List<SearchResult> keywordResults =
-                keywordSearchService.search(
-                        repositoryId,
-                        normalizedQuery,
-                        candidateLimit
-                );
-
-        List<VectorSearchResult> semanticResults =
-                semanticSearchService.search(
-                        repositoryId,
-                        normalizedQuery,
-                        candidateLimit
-                );
+        List<SearchResult> keywordResults = RepositoryEvidence.requireScope(repositoryId,
+                keywordSearchService.search(repositoryId, normalizedQuery, candidateLimit));
+        List<VectorSearchResult> semanticResults = RepositoryEvidence.requireScope(repositoryId,
+                semanticSearchService.search(repositoryId, normalizedQuery, candidateLimit));
 
         Map<String, SearchResult> mergedResults =
                 mergeResults(
@@ -157,7 +149,7 @@ public class HybridSearchService {
                                 null,
                                 convertDistanceToSimilarity(
                                         result.cosineDistance()
-                                )
+                                ), false, false, result.repositoryId()
                         )
                 );
 
@@ -175,7 +167,8 @@ public class HybridSearchService {
                                 existingResult.score(),
                                 existingResult.keywordScore(),
                                 convertDistanceToSimilarity(result.cosineDistance()),
-                                existingResult.exactSymbolMatch()
+                                existingResult.exactSymbolMatch(), existingResult.adjacentCallableSegment(),
+                                existingResult.repositoryId()
                         )
                 );
             }

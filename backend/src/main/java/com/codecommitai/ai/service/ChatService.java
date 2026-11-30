@@ -5,6 +5,8 @@ import com.codecommitai.ai.dto.ChatRequest;
 import com.codecommitai.ai.dto.ChatResponse;
 import com.codecommitai.ai.dto.SourceReference;
 import com.codecommitai.ai.provider.TextGenerationProvider;
+import com.codecommitai.repository.service.PublicRepositoryAccess;
+import com.codecommitai.repository.dto.RepositoryEvidence;
 import com.codecommitai.search.dto.SearchResult;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.RelatedChunkService;
@@ -27,16 +29,19 @@ public class ChatService {
             Pattern.compile("\\[(\\s*[Ss](?=[\\d\\s+#?\\-\\]])[^\\[\\]\\r\\n]*)\\]");
 
     private final HybridSearchService hybridSearchService;
+    private final PublicRepositoryAccess access;
     private final RelatedChunkService relatedChunkService;
     private final CodebasePromptBuilder promptBuilder;
     private final TextGenerationProvider textGenerationProvider;
 
     public ChatService(
+            PublicRepositoryAccess access,
             HybridSearchService hybridSearchService,
             RelatedChunkService relatedChunkService,
             CodebasePromptBuilder promptBuilder,
             TextGenerationProvider textGenerationProvider
     ) {
+        this.access = access;
         this.hybridSearchService = hybridSearchService;
         this.relatedChunkService = relatedChunkService;
         this.promptBuilder = promptBuilder;
@@ -69,39 +74,12 @@ public class ChatService {
             end--;
         }
         String retrievalQuery = normalizedQuestion.substring(0, end);
-        List<SearchResult> searchResults =
-                hybridSearchService.search(
-                        repositoryId,
-                        retrievalQuery,
-                        SEARCH_LIMIT
-                );
-
-        System.out.printf(
-                "[CHAT DIAGNOSTICS] Hybrid search returned %d chunks.%n",
-                searchResults == null ? 0 : searchResults.size()
-        );
-
-        List<SearchResult> expandedResults =
-                relatedChunkService.expand(
-                        repositoryId,
-                        searchResults
-                );
-
-        System.out.printf(
-                "[CHAT DIAGNOSTICS] Related chunk expansion returned %d chunks.%n",
-                expandedResults == null ? 0 : expandedResults.size()
-        );
-
-        PromptBuildResult promptBuildResult =
-                promptBuilder.buildPrompt(
-                        normalizedQuestion,
-                        expandedResults
-                );
-
-        System.out.printf(
-                "[CHAT DIAGNOSTICS] Prompt builder included %d sources.%n",
-                promptBuildResult.sources().size()
-        );
+        access.require(repositoryId);
+        List<SearchResult> searchResults = RepositoryEvidence.requireScope(repositoryId,
+                hybridSearchService.search(repositoryId, retrievalQuery, SEARCH_LIMIT));
+        List<SearchResult> expandedResults = RepositoryEvidence.requireScope(repositoryId,
+                relatedChunkService.expand(repositoryId, searchResults));
+        PromptBuildResult promptBuildResult = promptBuilder.buildPrompt(normalizedQuestion, expandedResults);
 
         if (promptBuildResult.sources().isEmpty()) {
             return new ChatResponse("Insufficient repository evidence to answer this question.", List.of());

@@ -2,6 +2,8 @@ package com.codecommitai.exception;
 
 import com.codecommitai.auth.dto.LoginRequest;
 import com.codecommitai.auth.dto.RegisterRequest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -87,6 +89,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidCredentials() {
         return error(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+    }
+
+    @ExceptionHandler(AuthenticationCredentialsNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleMissingAuthentication() {
+        var status = HttpStatus.UNAUTHORIZED;
+        return ResponseEntity.status(status).header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new ApiErrorResponse(OffsetDateTime.now(), status.value(), status.getReasonPhrase(),
+                        "Authentication required", null));
     }
 
     @ExceptionHandler({InvalidRequestException.class, HttpMessageNotReadableException.class,

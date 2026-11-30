@@ -97,11 +97,8 @@ public class GeminiTextGenerationProvider
             return generatedText.trim();
 
         } catch (RuntimeException exception) {
-            log.error(
-                    "Gemini generation failed. Model: {}",
-                    modelName,
-                    exception
-            );
+            log.error("Gemini generation failed. Model: {}, failure type: {}",
+                    modelName, exception.getClass().getSimpleName());
             throw exception;
         }
     }

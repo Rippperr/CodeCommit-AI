@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 @Service
 public class RepositoryFileService {
@@ -131,24 +132,30 @@ public class RepositoryFileService {
                         )
                 );
 
+        return discover(repository, branch -> gitHubService.getRepositoryTree(
+                repository.getOwner(), repository.getName(), branch));
+    }
+
+    public RepositoryFileChangeSet discoverPublicFilesWithChanges(Repository repository) {
+        gitHubService.requirePublicSource(repository);
+        return discover(repository, branch -> gitHubService.getPublicRepositoryTree(repository, branch));
+    }
+
+    private RepositoryFileChangeSet discover(Repository repository, Function<String, GitHubTreeResponse> readTree) {
         String branch = repository.getDefaultBranch();
 
         if (branch == null || branch.isBlank()) {
             branch = "main";
         }
 
-        GitHubTreeResponse tree = gitHubService.getRepositoryTree(
-                repository.getOwner(),
-                repository.getName(),
-                branch
-        );
+        GitHubTreeResponse tree = readTree.apply(branch);
 
         if (tree == null || tree.tree() == null || !Boolean.FALSE.equals(tree.truncated())
                 || tree.sha() == null || tree.sha().isBlank()) {
             throw new IllegalStateException("Incomplete GitHub tree");
         }
         var active = new java.util.HashMap<String, RepositoryFile>();
-        repositoryFileRepository.findAllByRepositoryId(repositoryId).forEach(file -> active.put(file.getPath(), file));
+        repositoryFileRepository.findAllByRepositoryId(repository.getId()).forEach(file -> active.put(file.getPath(), file));
         List<RepositoryFile> added = new ArrayList<>(), changed = new ArrayList<>(), unchanged = new ArrayList<>();
         Set<String> paths = new HashSet<>();
         for (var entry : tree.tree()) {
@@ -184,10 +191,16 @@ public class RepositoryFileService {
      * Compatibility method for existing callers.
      */
     public List<RepositoryFile> discoverFiles(UUID repositoryId) {
+        return discoveredFiles(discoverFilesWithChanges(repositoryId));
+    }
 
-        RepositoryFileChangeSet changeSet =
-                discoverFilesWithChanges(repositoryId);
+    public List<RepositoryFile> discoverPublicFiles(Repository repository) {
+        var changes = discoverPublicFilesWithChanges(repository);
+        gitHubService.requirePublicSource(repository);
+        return discoveredFiles(changes);
+    }
 
+    private List<RepositoryFile> discoveredFiles(RepositoryFileChangeSet changeSet) {
         List<RepositoryFile> files = new ArrayList<>();
 
         files.addAll(changeSet.newFiles());

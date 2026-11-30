@@ -1,6 +1,7 @@
 package com.codecommitai.repositoryfile.service;
 
 import com.codecommitai.github.service.GitHubService;
+import com.codecommitai.github.dto.GitHubBlobResponse;
 import com.codecommitai.repository.entity.Repository;
 import org.springframework.stereotype.Service;
 import java.nio.ByteBuffer;
@@ -17,7 +18,14 @@ public class RepositoryFileContentService {
     public RepositoryFileContentService(GitHubService github) { this.github = github; }
 
     public String download(Repository repo, String sha) {
-        var blob = github.getBlob(repo.getOwner(), repo.getName(), sha);
+        return decode(github.getBlob(repo.getOwner(), repo.getName(), sha), sha);
+    }
+
+    public String downloadPublic(Repository repo, String sha) {
+        return decode(github.getPublicBlob(repo, sha), sha);
+    }
+
+    private String decode(GitHubBlobResponse blob, String sha) {
         if (blob == null || !sha.equals(blob.sha()) || blob.content() == null
                 || !"base64".equalsIgnoreCase(blob.encoding()) || blob.size() == null) {
             throw new IllegalStateException("Missing or incomplete GitHub blob");

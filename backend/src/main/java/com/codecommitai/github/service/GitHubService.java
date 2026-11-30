@@ -10,6 +10,7 @@ import com.codecommitai.github.dto.GitHubTreeResponse;
 import com.codecommitai.github.dto.ImportRepositoryRequest;
 import com.codecommitai.repository.dto.CreateRepositoryRequest;
 import com.codecommitai.repository.dto.RepositoryResponse;
+import com.codecommitai.repository.entity.Repository;
 import com.codecommitai.repository.service.RepositoryOwnershipService;
 import com.codecommitai.repository.service.RepositoryService;
 import org.springframework.stereotype.Service;
@@ -38,14 +39,27 @@ public class GitHubService {
             String owner,
             String repositoryName
     ) {
+        return requirePublicSource(requireOwnedGitHubRepository(owner, repositoryName));
+    }
+
+    private Repository requireOwnedGitHubRepository(String owner, String repositoryName) {
         var repository = ownership.requireOwnedRepositoryByFullName(owner + "/" + repositoryName);
-        if (repository.isPrivateRepository() || !owner.equals(repository.getOwner())
+        if (!owner.equals(repository.getOwner())
                 || !repositoryName.equals(repository.getName())) {
             throw new ResourceNotFoundException("Repository not found");
         }
-        // Local metadata can be user-supplied, and upstream visibility can change.
-        var upstream = gitHubClient.getRepository(owner, repositoryName);
-        if (upstream == null || upstream.privateRepository() || !repository.getGithubId().equals(upstream.id())) {
+        return repository;
+    }
+
+    public GitHubRepositoryResponse requirePublicSource(Repository repository) {
+        if (repository.isPrivateRepository()) {
+            throw new ResourceNotFoundException("Repository not found");
+        }
+        // Ownership does not verify user-supplied GitHub metadata or current upstream visibility.
+        var upstream = gitHubClient.getRepository(repository.getOwner(), repository.getName());
+        String expectedFullName = repository.getOwner() + "/" + repository.getName();
+        if (upstream == null || upstream.privateRepository() || !repository.getGithubId().equals(upstream.id())
+                || !expectedFullName.equalsIgnoreCase(upstream.fullName())) {
             throw new ResourceNotFoundException("Repository not found");
         }
         return upstream;
@@ -81,17 +95,28 @@ public class GitHubService {
             String repositoryName,
             String path
     ) {
-        getRepository(owner, repositoryName);
-        return gitHubClient.getContents(
-                owner,
-                repositoryName,
-                path
-        );
+        var repository = requireOwnedGitHubRepository(owner, repositoryName);
+        requirePublicSource(repository);
+        var contents = gitHubClient.getContents(owner, repositoryName, path);
+        requirePublicSource(repository);
+        return contents;
     }
 
     public GitHubTreeResponse getOwnedRepositoryTree(String owner, String repositoryName, String branch) {
-        getRepository(owner, repositoryName);
-        return gitHubClient.getPublicRepositoryTree(owner, repositoryName, branch);
+        var repository = requireOwnedGitHubRepository(owner, repositoryName);
+        requirePublicSource(repository);
+        var tree = gitHubClient.getPublicRepositoryTree(owner, repositoryName, branch);
+        requirePublicSource(repository);
+        return tree;
+    }
+
+    /** Caller has verified ownership and public source identity. Neither call uses shared credentials. */
+    public GitHubTreeResponse getPublicRepositoryTree(Repository repository, String branch) {
+        return gitHubClient.getPublicRepositoryTree(repository.getOwner(), repository.getName(), branch);
+    }
+
+    public GitHubBlobResponse getPublicBlob(Repository repository, String sha) {
+        return gitHubClient.getPublicBlob(repository.getOwner(), repository.getName(), sha);
     }
 
     /** Trusted indexing path. User-facing callers use getOwnedRepositoryTree. */

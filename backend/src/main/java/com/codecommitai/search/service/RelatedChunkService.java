@@ -73,9 +73,13 @@ public class RelatedChunkService {
             }
 
             List<CodeChunk> neighboringChunks = codeChunkRepository.findRelatedChunks(
-                    repositoryFile.getId(), result.chunkIndex(), result.content());
+                    repositoryId, repositoryFile.getId(), result.chunkIndex(), result.content());
 
             for (CodeChunk chunk : neighboringChunks) {
+                if (chunk.getRepositoryFile() == null
+                        || !repositoryFile.getId().equals(chunk.getRepositoryFile().getId())) {
+                    throw new IllegalStateException("Related chunk is outside the source file scope");
+                }
                 SearchResult neighboringResult =
                         new SearchResult(
                                 repositoryFile.getPath(),
@@ -88,7 +92,8 @@ public class RelatedChunkService {
                                 null,
                                 null,
                                 false,
-                                "METHOD".equals(chunk.getChunkType()) || "CONSTRUCTOR".equals(chunk.getChunkType())
+                                "METHOD".equals(chunk.getChunkType()) || "CONSTRUCTOR".equals(chunk.getChunkType()),
+                                repositoryId
                         );
 
                 expandedResults.putIfAbsent(

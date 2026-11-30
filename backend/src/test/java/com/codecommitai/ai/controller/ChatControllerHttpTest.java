@@ -3,6 +3,8 @@ package com.codecommitai.ai.controller;
 
 import com.codecommitai.ai.service.ChatService;
 import com.codecommitai.search.controller.SearchController;
+import com.codecommitai.repository.service.PublicRepositoryAccess;
+import com.codecommitai.search.service.AuthorizedSearchService;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.KeywordSearchService;
 import com.codecommitai.search.service.SemanticSearchService;
@@ -23,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest({ChatController.class, SearchController.class})
 @AutoConfigureMockMvc(addFilters = false)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, AuthorizedSearchService.class})
 class ChatControllerHttpTest {
 
     @Autowired
@@ -35,6 +37,7 @@ class ChatControllerHttpTest {
     @MockitoBean KeywordSearchService keyword;
     @MockitoBean SemanticSearchService semantic;
     @MockitoBean HybridSearchService hybrid;
+    @MockitoBean PublicRepositoryAccess access;
 
     @Test
     void rejectsOversizedQuestion() throws Exception {
@@ -51,7 +54,7 @@ class ChatControllerHttpTest {
                         .param("query", "example").param("type", "SYNTHETIC_SECRET"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SYNTHETIC_SECRET"))));
-        verifyNoInteractions(keyword, semantic, hybrid);
+        verifyNoInteractions(access, keyword, semantic, hybrid);
     }
 
     @Test

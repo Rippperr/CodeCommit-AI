@@ -2,7 +2,7 @@ package com.codecommitai.indexing.controller;
 
 import com.codecommitai.indexing.dto.IndexingJobResponse;
 import com.codecommitai.indexing.entity.IndexingJob;
-import com.codecommitai.indexing.service.IndexingService;
+import com.codecommitai.repository.service.OwnedRepositoryOperations;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,10 +14,10 @@ import java.util.UUID;
 @RequestMapping("/api/v1/indexing")
 public class IndexingController {
 
-    private final IndexingService indexingService;
+    private final OwnedRepositoryOperations indexingService;
 
     public IndexingController(
-            IndexingService indexingService
+            OwnedRepositoryOperations indexingService
     ) {
         this.indexingService = indexingService;
     }

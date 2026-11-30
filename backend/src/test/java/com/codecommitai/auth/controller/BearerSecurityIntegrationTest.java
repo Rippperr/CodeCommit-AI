@@ -50,7 +50,7 @@ class BearerSecurityIntegrationTest extends PostgresIntegrationTest {
         assertMe(first);
         mvc.perform(get(ME)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/repositories").header(HttpHeaders.AUTHORIZATION, first.bearer()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
         assertTrue(hash.equals(users.findById(first.id()).orElseThrow().getPasswordHash()), "Stored hash changed");
 
         assertEquals(1, db.update("update users set enabled = false where id = ?", first.id()));

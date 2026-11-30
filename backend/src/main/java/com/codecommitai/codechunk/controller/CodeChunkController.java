@@ -1,6 +1,7 @@
 package com.codecommitai.codechunk.controller;
 
 import com.codecommitai.codechunk.service.IndexMaintenance;
+import com.codecommitai.repository.service.OwnedRepositoryOperations;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,10 +12,10 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public class CodeChunkController {
 
-    private final IndexMaintenance codeChunkService;
+    private final OwnedRepositoryOperations codeChunkService;
 
     public CodeChunkController(
-            IndexMaintenance codeChunkService
+            OwnedRepositoryOperations codeChunkService
     ) {
         this.codeChunkService = codeChunkService;
     }

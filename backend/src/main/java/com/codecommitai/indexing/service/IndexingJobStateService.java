@@ -1,5 +1,7 @@
 package com.codecommitai.indexing.service;
 
+import com.codecommitai.exception.DuplicateResourceException;
+import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.indexing.entity.IndexingJob;
 import com.codecommitai.indexing.repository.IndexingJobRepository;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,21 @@ public class IndexingJobStateService {
                 "where id=? and status='PENDING' returning repository_id", UUID.class, jobId);
         if (ids.isEmpty()) throw new IllegalStateException("Job is missing or already claimed");
         return writer.begin(ids.getFirst());
+    }
+
+    @Transactional
+    public RepositoryWriter.Ticket claim(UUID jobId, UUID repositoryId) {
+        var ids = db.queryForList("""
+                update indexing_jobs set status='RUNNING', started_at=now()
+                where id=? and repository_id=? and status='PENDING' returning repository_id
+                """, UUID.class, jobId, repositoryId);
+        if (ids.isEmpty()) {
+            if (!indexingJobRepository.existsByIdAndRepositoryId(jobId, repositoryId)) {
+                throw new ResourceNotFoundException("Indexing job not found");
+            }
+            throw new DuplicateResourceException("Indexing job cannot be claimed");
+        }
+        return writer.begin(repositoryId);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

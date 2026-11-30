@@ -4,7 +4,9 @@ package com.codecommitai.ai.service;
 import com.codecommitai.ai.dto.ChatResponse;
 import com.codecommitai.ai.dto.SourceReference;
 import com.codecommitai.ai.provider.TextGenerationProvider;
+import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.search.dto.SearchResult;
+import com.codecommitai.repository.service.PublicRepositoryAccess;
 import com.codecommitai.search.service.HybridSearchService;
 import com.codecommitai.search.service.RelatedChunkService;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,11 +38,14 @@ class ChatServiceTest {
     @Mock
     private TextGenerationProvider textGenerationProvider;
 
+    @Mock
+    private PublicRepositoryAccess access;
+
     private ChatService chatService;
 
     @BeforeEach
     void setUp() {
-        chatService = new ChatService(
+        chatService = new ChatService(access,
                 hybridSearchService,
                 relatedChunkService,
                 promptBuilder,
@@ -92,7 +97,7 @@ class ChatServiceTest {
                 "public class IndexingService {}",
                 0.95,
                 0.90,
-                0.85
+                0.85, false, false, repositoryId
         );
 
         SearchResult relatedResult = new SearchResult(
@@ -104,7 +109,7 @@ class ChatServiceTest {
                 "private void processFiles() {}",
                 0.0,
                 null,
-                null
+                null, false, false, repositoryId
         );
 
         List<SearchResult> searchResults =
@@ -251,11 +256,11 @@ class ChatServiceTest {
     @Test
     void chatValidatesGeneratedIdsAgainstTheEvidenceThatSurvivedSelection() {
         UUID repo = UUID.randomUUID();
-        var service = new ChatService(hybridSearchService, relatedChunkService,
+        var service = new ChatService(access, hybridSearchService, relatedChunkService,
                 new CodebasePromptBuilder(), textGenerationProvider);
         var results = List.of(
-                new SearchResult("A.java", "A.java", 0, 1, 1, "example", 1.0, null, null),
-                new SearchResult("B.java", "B.java", 0, 1, 1, "example", 0.9, null, null));
+                new SearchResult("A.java", "A.java", 0, 1, 1, "example", 1.0, null, null, false, false, repo),
+                new SearchResult("B.java", "B.java", 0, 1, 1, "example", 0.9, null, null, false, false, repo));
         when(hybridSearchService.search(repo, "Explain", 10)).thenReturn(results);
         when(relatedChunkService.expand(repo, results)).thenReturn(results);
         when(textGenerationProvider.generateText(anyString()))
@@ -269,16 +274,43 @@ class ChatServiceTest {
     @Test
     void chatSkipsGenerationWhenAllRetrievedEvidenceIsUnusable() {
         UUID repo = UUID.randomUUID();
-        var service = new ChatService(hybridSearchService, relatedChunkService,
+        var service = new ChatService(access, hybridSearchService, relatedChunkService,
                 new CodebasePromptBuilder(), textGenerationProvider);
         var results = List.of(new SearchResult("A.java", "A.java", 0, 1, 1,
-                "x".repeat(8001), 1.0, null, null));
+                "x".repeat(8001), 1.0, null, null, false, false, repo));
         when(hybridSearchService.search(repo, "Explain", 10)).thenReturn(results);
         when(relatedChunkService.expand(repo, results)).thenReturn(results);
         var response = service.chat(repo, "Explain");
         assertEquals("Insufficient repository evidence to answer this question.", response.answer());
         assertTrue(response.sources().isEmpty());
         verifyNoInteractions(textGenerationProvider);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsForeignEvidenceBeforePromptAssembly(boolean fromExpansion) {
+        UUID repo = UUID.randomUUID();
+        var owned = List.of(new SearchResult("A.java", "A.java", 0, 1, 1, "owned", 1.0,
+                null, null, false, false, repo));
+        var foreign = List.of(new SearchResult("A.java", "A.java", 0, 1, 1, "foreign", 1.0,
+                null, null, false, false, UUID.randomUUID()));
+        when(hybridSearchService.search(repo, "Explain", 10)).thenReturn(fromExpansion ? owned : foreign);
+        if (fromExpansion) {
+            when(relatedChunkService.expand(repo, owned)).thenReturn(foreign);
+        }
+        assertThrows(IllegalStateException.class, () -> chatService.chat(repo, "Explain"));
+        if (!fromExpansion) {
+            verifyNoInteractions(relatedChunkService);
+        }
+        verifyNoInteractions(promptBuilder, textGenerationProvider);
+    }
+
+    @Test
+    void deniedRepositoryDoesNotReachRetrievalPromptingOrGeneration() {
+        UUID repo = UUID.randomUUID();
+        when(access.require(repo)).thenThrow(new ResourceNotFoundException("Repository not found"));
+        assertThrows(ResourceNotFoundException.class, () -> chatService.chat(repo, "Explain"));
+        verifyNoInteractions(hybridSearchService, relatedChunkService, promptBuilder, textGenerationProvider);
     }
 
     @Test

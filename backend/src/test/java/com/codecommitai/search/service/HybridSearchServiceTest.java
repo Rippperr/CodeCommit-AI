@@ -54,7 +54,7 @@ class HybridSearchServiceTest {
                         "public class UserService {}",
                         0.8,
                         0.8,
-                        null
+                        null, false, false, repositoryId
                 );
 
         VectorSearchResult semanticResult =
@@ -65,7 +65,7 @@ class HybridSearchServiceTest {
                         1,
                         20,
                         "public class AuthService {}",
-                        0.2
+                        0.2, repositoryId
                 );
 
         SearchResult rankedKeywordResult =
@@ -78,7 +78,7 @@ class HybridSearchServiceTest {
                         "public class UserService {}",
                         0.36,
                         0.8,
-                        null
+                        null, false, false, repositoryId
                 );
 
         SearchResult rankedSemanticResult =
@@ -91,7 +91,7 @@ class HybridSearchServiceTest {
                         "public class AuthService {}",
                         0.32,
                         null,
-                        0.8
+                        0.8, false, false, repositoryId
                 );
 
         when(keywordSearchService.search(
@@ -172,7 +172,7 @@ class HybridSearchServiceTest {
                         "public class UserService {}",
                         0.8,
                         0.8,
-                        null
+                        null, false, false, repositoryId
                 );
 
         VectorSearchResult semanticResult =
@@ -183,7 +183,7 @@ class HybridSearchServiceTest {
                         1,
                         20,
                         "public class UserService {}",
-                        0.2
+                        0.2, repositoryId
                 );
 
         when(keywordSearchService.search(
@@ -247,7 +247,7 @@ class HybridSearchServiceTest {
                         1,
                         20,
                         "authentication service",
-                        0.25
+                        0.25, repositoryId
                 );
 
         when(keywordSearchService.search(
@@ -439,5 +439,17 @@ class HybridSearchServiceTest {
                 semanticSearchService,
                 searchRankingService
         );
+    }
+
+    @Test
+    void rejectsForeignSemanticCandidateBeforeMergingTheSamePathAndIndex() {
+        UUID repository = UUID.randomUUID();
+        var keyword = new SearchResult("Same.java", "Same.java", 0, 1, 1, "local", 1.0, 1.0,
+                null, true, false, repository);
+        var foreign = new VectorSearchResult("Same.java", "Same.java", 0, 1, 1, "foreign", 0.0, UUID.randomUUID());
+        when(keywordSearchService.search(repository, "test", 2)).thenReturn(List.of(keyword));
+        when(semanticSearchService.search(repository, "test", 2)).thenReturn(List.of(foreign));
+        assertThrows(IllegalStateException.class, () -> hybridSearchService.search(repository, "test", 1));
+        verifyNoInteractions(searchRankingService);
     }
 }

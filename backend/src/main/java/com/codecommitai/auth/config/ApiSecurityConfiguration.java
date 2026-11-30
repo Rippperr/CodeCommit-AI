@@ -68,6 +68,28 @@ public class ApiSecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/repositories",
+                                "/api/v1/repositories/{id}",
+                                "/api/v1/github/repositories/{owner}/{repositoryName}",
+                                "/api/v1/github/repositories/{owner}/{repositoryName}/contents",
+                                "/api/v1/github/repositories/{owner}/{repositoryName}/contents/{*path}",
+                                "/api/v1/github/repositories/{owner}/{repositoryName}/tree",
+                                "/api/v1/indexing/repositories/{repositoryId}/jobs",
+                                "/api/v1/indexing/jobs/{jobId}").authenticated()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/repositories",
+                                "/api/v1/github/repositories/import",
+                                "/api/v1/repositories/{repositoryId}/files/discover",
+                                "/api/v1/repositories/{repositoryId}/chunks",
+                                "/api/v1/repositories/{repositoryId}/java-upgrade",
+                                "/api/v1/files/{repositoryFileId}/chunks",
+                                "/api/v1/indexing/repositories/{repositoryId}",
+                                "/api/v1/indexing/jobs/{jobId}/execute",
+                                "/api/v1/repositories/{repositoryId}/embeddings",
+                                "/api/v1/chunks/{chunkId}/embedding",
+                                "/api/v1/repositories/{repositoryId}/search",
+                                "/api/v1/repositories/{repositoryId}/chat").authenticated()
                         .anyRequest().denyAll())
                 .build();
     }

@@ -14,7 +14,7 @@ public interface VectorSearchRepository
 
     String SEARCH = """
             SELECT f.path, f.file_name, c.chunk_index, c.start_line, c.end_line, c.content,
-                   e.embedding <=> CAST(:queryVector AS vector) AS distance
+                   e.embedding <=> CAST(:queryVector AS vector) AS distance, f.repository_id
             FROM embeddings e
             JOIN code_chunks c ON c.id = e.code_chunk_id
             JOIN repository_files f ON f.id = c.repository_file_id

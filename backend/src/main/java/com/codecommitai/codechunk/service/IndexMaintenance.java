@@ -62,7 +62,10 @@ public class IndexMaintenance {
     }
 
     public int chunkFile(UUID fileId) {
-        var file = files.findById(fileId).orElseThrow();
+        return chunkFile(files.findById(fileId).orElseThrow());
+    }
+
+    public int chunkFile(RepositoryFile file) {
         return rebuild(writer.begin(file.getRepository().getId()), file);
     }
 

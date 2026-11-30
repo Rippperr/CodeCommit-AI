@@ -33,7 +33,8 @@ class GitHubOwnershipTest {
     private final GitHubClient client = mock(GitHubClient.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final CurrentUser currentUser = new CurrentUser();
-    private final RepositoryOwnershipService ownership = new RepositoryOwnershipService(currentUser, repositories);
+    private final RepositoryOwnershipService ownership =
+            new RepositoryOwnershipService(currentUser, repositories, null, null, null);
     private final GitHubService github = new GitHubService(client, new RepositoryService(repositories, currentUser, ownership),
             currentUser, ownership);
 
@@ -96,6 +97,23 @@ class GitHubOwnershipTest {
         verify(client, never()).getContents(any(), any(), any());
         verify(client, never()).getPublicRepositoryTree(any(), any(), any());
         github.getOwnedRepositoryTree("namespace", "project", "main");
+        verify(client).getPublicRepositoryTree("namespace", "project", "main");
+        verify(client, never()).getRepositoryTree(any(), any(), any());
+    }
+
+    @Test
+    void revalidatesVisibilityBeforeReturningDirectSourceReads() {
+        authenticate();
+        var owned = new Repository(applicationOwner);
+        owned.setGithubId(42L);
+        owned.setOwner("namespace");
+        owned.setName("project");
+        when(repositories.findByFullNameAndOwnerUserId("namespace/project", applicationOwner)).thenReturn(Optional.of(owned));
+        when(client.getRepository("namespace", "project")).thenReturn(upstream(false), upstream(true),
+                upstream(false), upstream(true));
+        assertThrows(ResourceNotFoundException.class, () -> github.getContents("namespace", "project", ""));
+        assertThrows(ResourceNotFoundException.class, () -> github.getOwnedRepositoryTree("namespace", "project", "main"));
+        verify(client).getContents("namespace", "project", "");
         verify(client).getPublicRepositoryTree("namespace", "project", "main");
         verify(client, never()).getRepositoryTree(any(), any(), any());
     }

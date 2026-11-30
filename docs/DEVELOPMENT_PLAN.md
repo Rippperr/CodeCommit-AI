@@ -31,9 +31,9 @@ The C1 baseline is `785bbe1` on `main`, with 184 passing tests from the recorded
 | C2 | Accepted for local development. V5 user storage, the JPA entity and repository, validated registration, BCrypt cost 12, safe HTTP responses, and real duplicate handling are implemented. |
 | C3 | Complete for local development. Internal credential authentication uses Spring Security Core and Crypto 7.0.7, separate login validation, BCrypt verification, account checks, and credential erasure. |
 | C4 | Complete for local development. Login returns short-lived HS256 access tokens. The standalone Nimbus decoder validates signature, issuer, audience, time claims, UUID subject, and role. |
-| C5 | Complete. Stateless resource-server enforcement, live account checks, explicit CORS, JSON errors, and `GET /api/v1/auth/me` are verified. Sensitive application routes remain denied pending C7. |
+| C5 | Complete. Stateless resource-server enforcement, live account checks, explicit CORS, JSON errors, and `GET /api/v1/auth/me` are verified. C7 extends the explicit allowlist. |
 | C6 | Complete for repository-level ownership. Nullable V6 ownership, current bearer identity, owner-scoped repository creation and reads, and public GitHub import and read boundaries are verified. Legacy backfill requires a rehearsal and explicit approval. |
-| C7 | Verify and enable only authorized application APIs. Check file, chunk, and job ownership through their parent repository before operations or scheduling. Retire external global vector search. Preserve internal vector retrieval and repository-scoped keyword, semantic, hybrid, and RAG functionality. Harden request boundaries with default-deny routing, minimal health exposure, sanitized 401/403 and concealed 404, restricted CORS, bearer-only CSRF policy, login and registration rate limiting, and provider/source controls. |
+| C7 | Complete. Verified repository, GitHub, discovery, chunk, indexing, embedding, search, and chat authorization. External global vector search and legacy download are retired. The default-deny policy and existing authentication and CORS rules apply throughout. |
 | C8 | Protect secrets and sensitive source, then verify authentication, cross-user isolation, migrations and endpoint coverage with disposable fixtures, including invalid tokens, disabled accounts, unassigned rows, and direct child-ID access. |
 | C9 | Run final security verification, close the acceptance items below, and review readiness before enabling broader access. |
 
@@ -61,11 +61,25 @@ C4 acceptance covered login and standalone JWT validation. Individual token revo
 
 Offline verification covered **65** distinct targeted tests, including **11** new security tests, **2** new disposable PostgreSQL security integration tests, and **293** tests in the clean backend regression. The final runs reported zero failures, errors, or skips. The database tests verified real registration, login, bearer enforcement, account disable and deletion, and fixture cleanup. The development database remains at the recorded V3 checkpoint.
 
-The chat/search and legacy download MVC slices explicitly exclude MockMvc filters to preserve their controller contract assertions. Separate C5 tests run the real filter chain and verify that those routes are denied. Production BCrypt benchmarking, login and registration rate limiting, application API protection (C7), secret and sensitive-source protection (C8), and final security verification (C9) remain open. Public deployment stays blocked.
+The chat/search and legacy download MVC slices explicitly exclude MockMvc filters to preserve their controller contract assertions. Signed-JWT PostgreSQL integration tests cover the actual security policy. Production BCrypt benchmarking, login and registration rate limiting, secret and sensitive-source protection (C8), and final security verification (C9) remain open. Public deployment stays blocked.
 
 ### C6 acceptance
 
 The offline runs passed **23 targeted tests** and **312 clean backend regression tests**, with zero failures, errors, or skips. Disposable PostgreSQL verified fresh V1–V6, populated migration through V6, both global GitHub identity constraints, owner-scoped reads, legacy data preservation, and a concurrent creation race with one stored row and one sanitized conflict. GitHub requests used test doubles, and the HTTP tests verified that sensitive routes remain denied. Both runs cleaned up their disposable cluster directories. The development database was untouched and remains at the recorded V3 checkpoint.
+
+### C7 Part 1
+
+User-facing discovery, chunk maintenance, indexing jobs, and embedding refresh require ownership in the service layer. Child identifiers are authorized through the persisted repository relationship. The worker boundary receives trusted identifiers, checks the job-to-repository pairing at claim, and reads live GitHub trees and blobs without shared credentials. [The architecture lists the exact enabled methods and paths.](ARCHITECTURE.md#c7-authorization-inventory)
+
+Verification passed **24** focused unit and security tests and **52** focused regression tests, with zero failures, errors, or skips. The regression run covered six new signed-JWT MockMvc and PostgreSQL tests. Both owners could use their own resources. Foreign, missing, and unassigned targets were concealed, with rows and writer epochs preserved and no provider work triggered. The disposable loopback cluster was cleaned up. The development database remains at the recorded V3 checkpoint.
+
+### C7 Part 2
+
+Repository-scoped search and chat require ownership and anonymous upstream public identity verification before retrieval or provider work. Keyword and semantic SQL restrict candidates before ranking and limiting. Hybrid and chat reject out-of-scope evidence. Prompt assembly and citations use the verified evidence set. Cached-source maintenance and embedding use the same current public-source gate. The external global vector controller has been removed and its route remains denied. Legacy download remains retired.
+
+The offline runs passed **65** focused unit and security tests, **25** focused PostgreSQL and HTTP tests, and **32** tests in the boundary rerun. The combined clean backend regression passed **332** tests with zero failures, errors, or skips. Tests used disposable PostgreSQL and provider doubles. The development database was untouched and remains recorded at V3.
+
+Public deployment stays blocked pending C8 secret management, sensitive-source detection and protection, provider data-exposure controls and broader credential redaction, and C9 final security verification and deployment readiness. Refresh tokens and individual token revocation remain deferred.
 
 ### Outstanding acceptance tasks
 

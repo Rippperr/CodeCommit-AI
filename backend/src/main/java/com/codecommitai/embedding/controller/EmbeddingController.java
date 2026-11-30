@@ -1,7 +1,7 @@
 package com.codecommitai.embedding.controller;
 
 import com.codecommitai.embedding.entity.Embedding;
-import com.codecommitai.embedding.service.EmbeddingService;
+import com.codecommitai.repository.service.OwnedRepositoryOperations;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,10 +12,10 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public class EmbeddingController {
 
-    private final EmbeddingService embeddingService;
+    private final OwnedRepositoryOperations embeddingService;
 
     public EmbeddingController(
-            EmbeddingService embeddingService
+            OwnedRepositoryOperations embeddingService
     ) {
         this.embeddingService = embeddingService;
     }

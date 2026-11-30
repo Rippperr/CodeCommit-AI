@@ -1,5 +1,7 @@
 package com.codecommitai.search.repository;
 
+import java.util.UUID;
+
 public interface KeywordSearchProjection {
 
     String getFilePath();
@@ -17,4 +19,6 @@ public interface KeywordSearchProjection {
     Double getRelevanceScore();
 
     boolean getExactSymbolMatch();
+
+    UUID getRepositoryId();
 }

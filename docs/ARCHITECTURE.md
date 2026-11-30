@@ -234,16 +234,17 @@ Spring Security 7.0.7 OAuth2 Resource Server wires its standard bearer filter an
 
 The filter chain operates with `STATELESS`, a null security context repository, and request caching disabled. Form login, HTTP Basic, remember-me, and default logout are disabled. The chain registers the standard bearer filter in its framework-defined position. Spring Security 7.0.7's resource-server DSL also installs DPoP and protected-resource metadata filters, so this bearer-only configuration wires the bearer filter and JWT provider directly. It rejects tokens with confirmation claims to prevent sender-constrained credentials from being treated as ordinary bearer tokens. The Actuator web extension suppresses component details and health group names even if local settings request them. ERROR and FORWARD dispatches are denied. The security handlers write JSON directly so they do not require another error dispatch.
 
-| Method and path | C5 access |
+| Method and path | Current access |
 | --- | --- |
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | Public |
 | `GET /actuator/health` | Public and status only |
 | `GET /api/v1/auth/me` | Valid bearer token and live enabled account |
+| C7 repository and source operations, including scoped search and chat | Bearer required, with the service checks listed in the C7 inventory |
 | All other routes and method variants | Denied |
 
 `GET /api/v1/auth/me` returns the safe `UserResponse` from the request principal and sends `Cache-Control: no-store`. Missing or invalid authentication produces JSON 401 and a sanitized `WWW-Authenticate: Bearer` challenge. Invalid tokens and missing or disabled accounts share the `invalid_token` challenge. Authenticated denials return JSON 403. Account lookup infrastructure failures return a generic JSON 500. Malformed bearer transport requests classified as `invalid_request` return a sanitized 400. Credential-login errors retain the C4 contract.
 
-Repository, GitHub, search, chat, indexing, embedding, global vector search, and other Actuator routes remain blocked under C5. C6 enforces repository ownership at the service layer. C7 covers downstream authorization and route enablement. Access tokens expire after 15 minutes. Live account checks reject tokens for disabled and deleted accounts. Individual token revocation and refresh tokens are deferred. Plan key rotation before public deployment.
+C7 enables the verified repository, GitHub, file discovery, chunk maintenance, indexing, embedding, search, and chat methods. External global vector search, retired direct download, other Actuator routes, unsupported metadata and DPoP routes, and unknown paths or methods remain denied. Access tokens expire after 15 minutes. Live account checks reject tokens for disabled and deleted accounts. Individual token revocation and refresh tokens are deferred. Plan key rotation before public deployment.
 
 ## 8. Repository Architecture
 
@@ -1032,24 +1033,37 @@ Repository creation flushes within its transaction. PostgreSQL duplicate-key vio
 
 GitHub import requires a signed-in account and accepts public repositories only. Repository-backed GitHub metadata, contents, and tree lookups require an owned row before any upstream request. They verify the upstream public repository identity and use a client without the shared GitHub token. Trusted indexing can still read trees and blobs with its existing client. Background workers use internal IDs and rely on authorization before user-driven scheduling or job execution. They require no fabricated account or inherited security context.
 
-Before enabling user-driven discovery or indexing, C7 must verify the upstream public identity of user-supplied repository metadata and preserve the public-source boundary through the tree and blob reads. Application ownership alone grants no authority to use the shared GitHub credential on a caller-selected source.
-
-C6 passed 23 targeted tests and a 312-test clean offline regression. Disposable PostgreSQL verified fresh V1–V6, the populated upgrade through V6, cross-user service isolation, and one successful insert plus one sanitized conflict under concurrent creation. HTTP tests verified the existing C5 lockdown. Downstream tenant authorization remains C7 work.
+C6 passed 23 targeted tests and a 312-test clean offline regression. Disposable PostgreSQL verified fresh V1–V6, the populated upgrade through V6, cross-user service isolation, and one successful insert plus one sanitized conflict under concurrent creation. The C6 HTTP tests verified the pre-C7 lockdown.
 
 ### C7 authorization inventory
 
-All paths below are relative to `/api/v1` and remain denied under C5.
+All paths below are relative to `/api/v1`. Each listed enabled method requires a live authenticated bearer account. Repository and GitHub controllers use the ownership-aware C6 services. Discovery, chunk, job, and embedding controllers use `OwnedRepositoryOperations`. Search and chat use their own user-facing service boundaries. File and job queries join to their repository and chunk ownership follows chunk → file → repository in SQL. Exact method and path matchers keep the default-deny policy.
 
-| Entry point | Boundary before exposure |
+| Entry point | Authorization and effects |
 | --- | --- |
-| `GET /repositories`, `POST /repositories`, `GET /repositories/{id}` | Verify HTTP access uses C6's account-scoped services. |
-| `POST /github/repositories/import`; `GET /github/repositories/{owner}/{repositoryName}` and its `/contents`, `/contents/{*path}`, and `/tree` routes | Verify the C6 public import and owner-scoped read boundaries at HTTP level. |
-| `POST /repositories/{repositoryId}/files/discover`, `POST /repositories/{repositoryId}/files/download` | Authorize discovery by repository UUID. Keep the retired download operation disabled. It returns 410 if reached. |
-| `POST /repositories/{repositoryId}/chunks`, `POST /repositories/{repositoryId}/java-upgrade`, `POST /files/{repositoryFileId}/chunks` | Check repository ownership directly or via file → repository before mutation. |
-| `POST /indexing/repositories/{repositoryId}`, `GET /indexing/repositories/{repositoryId}/jobs`, `POST /indexing/jobs/{jobId}/execute`, `GET /indexing/jobs/{jobId}` | Check repository ownership directly or via job → repository before scheduling, claiming, or reading. |
-| `POST /repositories/{repositoryId}/embeddings`, `POST /chunks/{chunkId}/embedding` | Check repository ownership directly or via chunk → file → repository before embedding. |
-| `POST /repositories/{repositoryId}/search`, `POST /repositories/{repositoryId}/chat` | Authorize repository ownership before retrieval or generation. Preserve repository-scoped keyword, semantic, hybrid, and RAG paths. |
-| `GET /search` | Retire the global vector endpoint. Preserve internal vector retrieval. Future multi-repository retrieval must explicitly scope candidates by owner. |
+| `GET /repositories`, `POST /repositories`, `GET /repositories/{id}` | Enabled. Account-scoped list and lookup. Creation assigns the account UUID and inserts metadata. No provider calls. |
+| `POST /github/repositories/import`, `GET /github/repositories/{owner}/{repositoryName}` and its `/contents`, `/contents/{*path}`, and `/tree` routes | Enabled. Import checks the account before reading public metadata and inserting a repository. Reads check an owned local row and the upstream public identity before fetching data. Reads are credential-free and make no database writes. |
+| `POST /repositories/{repositoryId}/files/discover` | Enabled. Checks ownership, reads the public GitHub tree, and returns file metadata without stored source text. Discovery makes no database writes. |
+| `POST /repositories/{repositoryId}/chunks`, `POST /repositories/{repositoryId}/java-upgrade`, `POST /files/{repositoryFileId}/chunks` | Enabled. Checks the repository directly or via the file. Rebuilds and live upgrades process stored source and may generate embeddings and publish complete per-file revisions. The Java dry run plans changes without publication. |
+| `POST /indexing/repositories/{repositoryId}`, `GET /indexing/repositories/{repositoryId}/jobs`, `POST /indexing/jobs/{jobId}/execute`, `GET /indexing/jobs/{jobId}` | Enabled. Checks ownership directly or via job → repository. Creation saves a pending job, reads return job status, and execution claims the matching job, reads public GitHub sources, generates embeddings, and publishes changes. |
+| `POST /repositories/{repositoryId}/embeddings`, `POST /chunks/{chunkId}/embedding` | Enabled. Checks ownership before loading stored chunks, calling the embedding provider, or writing vectors. |
+| `POST /repositories/{repositoryId}/files/download` | Retired and denied. Its old controller returns 410 if reached in isolation. |
+| `POST /repositories/{repositoryId}/search`, `POST /repositories/{repositoryId}/chat` | Enabled. Check ownership and current public source identity before retrieval, query embeddings, prompt construction, or generation. Scope keyword, semantic, hybrid, and RAG evidence in SQL. |
+| `GET /search` | Retired. The controller mapping is removed and default-deny blocks external access. Internal vector retrieval remains available. Any future multi-repository retrieval must explicitly scope candidates by owner before ranking and limiting. |
+
+User-driven discovery and indexing verify upstream public identity by GitHub repository ID and full name before fetching the tree. Tree and blob requests omit the shared token. Indexing rechecks public identity after downloading and validating blobs, before publication or deletion. Direct contents and tree reads also recheck identity and visibility before returning the response.
+
+`PublicRepositoryAccess` verifies ownership and checks current upstream identity and public visibility before search, chat, cached-source rebuilding, Java upgrade, and embedding refresh. One anonymous metadata lookup covers the request rather than each candidate, citation, or embedding batch. The check fails closed for a private, missing, gone, or changed upstream repository and for unexpected upstream failures. These checks are point-in-time. They do not purge cached records or continuously monitor visibility, and public source can still contain sensitive data. Secret management, source protection, provider data-exposure controls, and broader log redaction remain C8 work.
+
+Keyword and vector retrieval apply the repository predicate before ranking and limiting. pgvector follows embedding → chunk → file → repository in one query and retains model, dimensions, and cosine-distance compatibility. Internal repository provenance comes from SQL and stays out of HTTP DTOs. Hybrid verifies both result sets before merging. RAG verifies original and expanded hits before prompt assembly. Neighbor SQL anchors the file, repository, chunk index, and content. Only prompt-selected sources receive citation IDs. Invalid model citations are replaced without database lookups, and empty evidence skips generation.
+
+Missing or invalid bearer credentials receive 401, and authenticated policy denials receive 403. Missing, foreign, and unassigned IDs receive the same sanitized 404. Private, missing, gone, or changed upstream sources also receive 404 for owned resources. Database uniqueness conflicts and repeat job claims receive sanitized 409 responses. Unexpected database, upstream, and provider failures receive sanitized 5xx responses. Provider failure logging omits the exception message and stack trace on generation errors.
+
+The user boundary hands trusted job and repository IDs to execution. Claiming binds the job and repository in the atomic update. The current execute endpoint runs synchronously, and the trusted execution method works without an HTTP security context. Existing writer epochs, per-file atomic publication, and failure handling remain in place. Internal privileged source helpers are outside the user-triggered call path.
+
+Part 1 passed 76 focused offline tests, including six signed-JWT MockMvc and disposable PostgreSQL tests covering the enabled routes, cross-user and legacy isolation, and credential-free execution.
+
+Part 2 passed 65 focused unit and security tests, 25 focused PostgreSQL and HTTP tests, and a final 32-test rerun of the modified boundary suites. The clean offline regression of both parts passed 332 tests with zero failures, errors, or skips. The signed-JWT search and chat tests demonstrated isolation under stronger foreign matches, prompt and citation isolation, retired route denial, and fail-closed upstream verification.
 
 Keep V1–V5 intact. Keep the application private until authentication and ownership checks are in place.
 

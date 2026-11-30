@@ -5,6 +5,7 @@ import com.codecommitai.codechunk.repository.CodeChunkRepository;
 import com.codecommitai.embedding.entity.Embedding;
 import com.codecommitai.embedding.provider.EmbeddingProvider;
 import com.codecommitai.embedding.repository.EmbeddingRepository;
+import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.indexing.service.RepositoryWriter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -91,6 +92,14 @@ public class EmbeddingService {
         var chunk = chunks.findById(id).orElseThrow(() -> new IllegalArgumentException("Code chunk not found"));
         var prepared = prepare(List.of(chunk));
         return refresh(ticket, prepared).getFirst();
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public Embedding generateForChunk(UUID id, UUID repositoryId) {
+        var ticket = writer.begin(repositoryId);
+        var chunk = chunks.findByIdAndRepositoryFileRepositoryId(id, repositoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Code chunk not found"));
+        return refresh(ticket, prepare(List.of(chunk))).getFirst();
     }
 
     @Transactional(propagation = Propagation.NEVER)

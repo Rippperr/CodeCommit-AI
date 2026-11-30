@@ -1,5 +1,6 @@
 package com.codecommitai.github.client;
 
+import com.codecommitai.exception.ResourceNotFoundException;
 import com.codecommitai.github.dto.GitHubBlobResponse;
 import com.codecommitai.github.dto.GitHubContentResponse;
 import com.codecommitai.github.dto.GitHubRepositoryResponse;
@@ -49,6 +50,8 @@ public class GitHubClient {
         // User-facing operations must still be public if upstream visibility changes mid-request.
         this.publicClient = restClient.mutate()
                 .defaultHeaders(headers -> headers.remove(HttpHeaders.AUTHORIZATION))
+                .defaultStatusHandler(status -> status.value() == 404 || status.value() == 410,
+                        (request, response) -> { throw new ResourceNotFoundException("GitHub source not found"); })
                 .build();
     }
 
@@ -153,7 +156,15 @@ public class GitHubClient {
             String repositoryName,
             String fileSha
     ) {
-        return restClient.get()
+        return blob(restClient, owner, repositoryName, fileSha);
+    }
+
+    public GitHubBlobResponse getPublicBlob(String owner, String repositoryName, String fileSha) {
+        return blob(publicClient, owner, repositoryName, fileSha);
+    }
+
+    private GitHubBlobResponse blob(RestClient client, String owner, String repositoryName, String fileSha) {
+        return client.get()
                 .uri(
                         "/repos/{owner}/{repo}/git/blobs/{fileSha}",
                         owner,
