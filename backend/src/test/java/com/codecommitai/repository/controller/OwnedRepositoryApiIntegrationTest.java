@@ -323,6 +323,26 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
                 post("/indexing/jobs/" + resource.job() + "/execute"));
     }
 
+    @Test
+    void legacyJobDiagnosticsStaySanitizedForOwnedReadAndList() throws Exception {
+        var owner = account();
+        var fixture = fixture(owner);
+        String diagnostic = "synthetic historical provider diagnostic";
+        db.update("update indexing_jobs set status='FAILED', error_message=? where id=?", diagnostic, fixture.job());
+
+        perform(get("/indexing/jobs/" + fixture.job()), owner.bearer()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.errorMessage").value("Indexing failed"))
+                .andExpect(content().string(not(containsString(diagnostic))));
+        perform(get("/indexing/repositories/" + fixture.repo() + "/jobs"), owner.bearer())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].errorMessage").value("Indexing failed"))
+                .andExpect(content().string(not(containsString(diagnostic))));
+        perform(get("/indexing/jobs/" + fixture.job()), account().bearer()).andExpect(status().isNotFound())
+                .andExpect(content().string(not(containsString(diagnostic))));
+        assertEquals(diagnostic, db.queryForObject("select error_message from indexing_jobs where id=?",
+                String.class, fixture.job()));
+    }
+
     private ResultActions perform(Route route, String bearer) throws Exception {
         return perform(route, bearer, null);
     }

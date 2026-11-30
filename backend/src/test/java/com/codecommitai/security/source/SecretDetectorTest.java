@@ -70,4 +70,15 @@ class SecretDetectorTest {
             assertTrue(SecretDetector.detect(text).contains(CREDENTIAL_ASSIGNMENT));
         }
     }
+
+    @Test
+    void recognizesLiteralPropertyPunctuationAndEscapedQuotedValues() {
+        assertTrue(SecretDetector.detect("spring.datasource.password=fixture;value").contains(CREDENTIAL_ASSIGNMENT));
+        assertTrue(SecretDetector.detect("spring.datasource.password=;fixture").contains(CREDENTIAL_ASSIGNMENT));
+        assertTrue(SecretDetector.detect("password=replace-me#fixture").contains(CREDENTIAL_ASSIGNMENT));
+        assertTrue(SecretDetector.detect("spring.datasource.password=replace-me #fixture").contains(CREDENTIAL_ASSIGNMENT));
+        assertTrue(SecretDetector.detect("password=\"replace-me\\\"fixture\"").contains(CREDENTIAL_ASSIGNMENT));
+        assertTrue(SecretDetector.detect("spring.datasource.password=${DATABASE_PASSWORD}\n"
+                + "password: ${DATABASE_PASSWORD} # template").isEmpty());
+    }
 }

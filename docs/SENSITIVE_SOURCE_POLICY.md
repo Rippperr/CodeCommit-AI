@@ -16,7 +16,7 @@ Public repositories may contain secrets. Repository ownership establishes applic
 | Related chunks → RAG prompt | Original evidence is filtered before expansion. Expanded evidence is filtered again before the prompt builder assigns citation IDs. Empty safe evidence skips text generation. The assembled prompt receives a final check in the service and in the Gemini implementation. |
 | Gemini answer → HTTP response | A detected credential withholds the entire generated answer and its sources. Safe answers keep the existing citation validator. Invalid model citation IDs trigger no database lookup. |
 | Direct GitHub tree and contents | The checked tree supplies directory metadata. Credential paths, suspicious path names, symlinks and submodules are filtered. File-detail requests scan the bounded verified blob before returning metadata. Directory listings show path-approved metadata without downloading each file. Download, HTML, and raw tree links are omitted. |
-| Logs, error responses, job state | Diagnostics contain safe operation data such as model name, counts, and exception category. Validation, source denial, provider failures, and job errors omit source, matched values, prompts, raw upstream bodies, and stack traces. |
+| Logs, error responses, job state | Diagnostics contain model names, counts, exception categories, and response-local citation IDs. Prompt context logs omit repository paths and source text. Validation, source denial, provider failures, and job errors omit matched values, prompts, raw upstream bodies, and stack traces. Owner-visible job reads substitute a fixed message for legacy diagnostics. |
 
 ## Rules and operational limits
 

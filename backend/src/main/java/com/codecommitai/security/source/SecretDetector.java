@@ -27,12 +27,16 @@ public final class SecretDetector {
             "(?i)\\b" + KEY + "[\"']?[ \\t]*+[=:]\\s{0,32}(\"[^\"\\r\\n]*+\"?|'[^'\\r\\n]*+'?)");
     private static final Pattern PROPERTY = Pattern.compile(
             "(?im)^[ \\t]*+" + KEY + "[ \\t]*+[=:][ \\t]*+"
-                    + "([^ \\t\\r\\n#\"';]{256}|[^ \\t\\r\\n#\"';]{1,255}(?=$|[ \\t#]))");
+                    + "([^ \\t\\r\\n\"';]{256}|[^ \\t\\r\\n\"';]{1,255}(?=$|[ \\t]))");
+    private static final Pattern DOTTED_PROPERTY = Pattern.compile(
+            "(?im)^[ \\t]*+(?=[\\w.-]{0,128}\\.)" + KEY + "[ \\t]*+=[ \\t]*+"
+                    + "([^ \\t\\r\\n\"']{1,256})");
     private static final Pattern ENVIRONMENT = Pattern.compile(
             "\\$\\{[A-Za-z_][A-Za-z0-9_]*(?::)?}|\\$[A-Z_][A-Z0-9_]*|\\{\\{[A-Z_][A-Z0-9_]*}}");
     private static final Pattern ENV_ACCESS = Pattern.compile(
             "(?:process\\.env|import\\.meta\\.env)\\.[A-Za-z_][A-Za-z0-9_]*");
     private static final Pattern PROPERTY_TAIL = Pattern.compile("[ \\t]*(?:#[^\\r\\n]*)?(?=\\r?\\n|$)");
+    private static final Pattern PROPERTIES_FILE_TAIL = Pattern.compile("[ \\t]*(?=\\r?\\n|$)");
     private static final Pattern QUOTED_CONTINUATION = Pattern.compile("[ \\t]*[+.?]");
     private static final Set<String> PLACEHOLDERS = Set.of("placeholder", "changeme", "change-me", "replace-me",
             "your-password", "your-api-key", "your-token", "<password>", "<api-key>", "<token>", "<access-token>");
@@ -49,7 +53,9 @@ public final class SecretDetector {
         if (JWT.matcher(text).find()) found.add(Category.JWT);
         if (hasLiteral(CONNECTION, text)) found.add(Category.CONNECTION_CREDENTIAL);
         if (hasLiteral(BEARER, text) || hasLiteral(AUTHORIZATION_HEADER, text)) found.add(Category.BEARER);
-        if (hasLiteral(QUOTED, text) || hasLiteral(PROPERTY, text)) found.add(Category.CREDENTIAL_ASSIGNMENT);
+        if (hasLiteral(QUOTED, text) || hasLiteral(DOTTED_PROPERTY, text) || hasLiteral(PROPERTY, text)) {
+            found.add(Category.CREDENTIAL_ASSIGNMENT);
+        }
         return Set.copyOf(found);
     }
 
@@ -67,9 +73,10 @@ public final class SecretDetector {
             String normalized = value.toLowerCase(Locale.ROOT);
             boolean placeholder = value.isEmpty() || PLACEHOLDERS.contains(normalized)
                     || ENVIRONMENT.matcher(value).matches();
-            if (pattern == PROPERTY) {
+            if (pattern == PROPERTY || pattern == DOTTED_PROPERTY) {
+                Pattern tail = pattern == PROPERTY ? PROPERTY_TAIL : PROPERTIES_FILE_TAIL;
                 placeholder = (placeholder || ENV_ACCESS.matcher(value).matches() || NON_STRING_VALUES.contains(normalized))
-                        && PROPERTY_TAIL.matcher(text).region(end, text.length()).lookingAt();
+                        && tail.matcher(text).region(end, text.length()).lookingAt();
             } else if (pattern == QUOTED) {
                 placeholder = placeholder && !QUOTED_CONTINUATION.matcher(text)
                         .region(matches.end(), text.length()).lookingAt();

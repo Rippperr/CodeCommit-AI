@@ -26,7 +26,7 @@ V1–V6 are present in the source tree. Fresh V1–V6 and the populated V3–V6 
 
 ## Architecture roadmap
 
-The numbered sections below describe the broader design. Authentication, asynchronous job execution, repository history, dependency and impact analysis, frontend workflows and deployment are roadmap items.
+The numbered sections below also describe roadmap items such as asynchronous job execution, repository history, dependency and impact analysis, frontend workflows, and deployment.
 
 ## 1. Architecture Overview
 
@@ -1010,6 +1010,8 @@ The analysis should clearly distinguish confirmed relationships from heuristic r
 The local source policy applies across discovery, verified blob decoding, publication, maintenance, stored evidence, and provider requests. User-facing source access retains the C7 ownership and GitHub public-source checks. The detailed boundary inventory describes the complete-source and chunk checks, response rules, and remediation prerequisites. [Sensitive-source policy](SENSITIVE_SOURCE_POLICY.md)
 
 C8 verified 91 focused unit and service tests, 52 focused disposable PostgreSQL and provider-boundary tests, and 34 tests in the final detector and file policy rerun. The implementation baseline passed 375 clean tests. The pre-commit review passed 68 focused tests and 378 clean tests with zero failures, errors, or skips. GitHub and Gemini used test doubles for external calls, and the development database stayed at its recorded V3 checkpoint.
+
+C9 corrected property-literal detection and replaced repository paths in prompt diagnostics with response-local source IDs. Backend implementation acceptance passed with **381 clean offline tests**. The endpoint inventory, residual risks, and public deployment gates are tracked separately. [Security acceptance report](SECURITY_ACCEPTANCE_REPORT.md)
 
 ## 28. Database Architecture
 

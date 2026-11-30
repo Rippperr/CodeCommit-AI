@@ -5,6 +5,9 @@ import com.codecommitai.ai.dto.SourceReference;
 import com.codecommitai.search.dto.SearchResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +68,20 @@ class CodebasePromptBuilderTest {
         );
         assertEquals(10, result.sources().get(0).startLine());
         assertEquals(10, result.sources().get(0).endLine());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void diagnosticsUseSourceIdsWithoutPrintingPathOrContents(CapturedOutput output) {
+        String path = "internal-directory/Fixture.java";
+        String code = "class FixtureWithPrivateContext {}";
+        var result = promptBuilder.buildPrompt("Explain", List.of(
+                new SearchResult(path, "Fixture.java", 0, 1, 1, code, 0.9, 0.9, null)));
+
+        assertTrue(result.prompt().contains(path));
+        assertTrue(output.getOut().contains("sourceId=S1"));
+        assertFalse(output.getOut().contains(path));
+        assertFalse(output.getOut().contains(code));
     }
 
     @Test

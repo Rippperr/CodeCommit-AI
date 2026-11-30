@@ -283,9 +283,9 @@ public class CodebasePromptBuilder {
         }
 
         System.out.printf(
-                "[PROMPT CONTEXT] file=%s, lines=%d-%d, "
+                "[PROMPT CONTEXT] sourceId=%s, lines=%d-%d, "
                         + "characters=%d, score=%s, type=%s%n",
-                filePath,
+                sourceId,
                 displayedStart,
                 end,
                 content.length(),
