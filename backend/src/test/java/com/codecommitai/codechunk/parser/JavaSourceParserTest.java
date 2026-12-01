@@ -18,6 +18,21 @@ class JavaSourceParserTest {
     }
 
     @Test
+    void sharedAstRetainsChunkCoordinatesAndIsFreshForEachConsumer() {
+        String source = "class Box {\r\n\tvoid work() {}\r\n}";
+        var ast = javaSourceParser.parseCompilationUnit(source);
+        var method = ast.getType(0).getMethods().getFirst();
+        assertEquals(2, method.getBegin().orElseThrow().column);
+        method.setName("mutated");
+        var chunk = javaSourceParser.parse(source).stream()
+                .filter(unit -> "METHOD".equals(unit.chunkType())).findFirst().orElseThrow();
+        assertEquals("Box.work()", chunk.qualifiedName());
+        assertEquals(2, chunk.startLine());
+        assertEquals(2, chunk.endLine());
+        assertEquals("\tvoid work() {}", chunk.content());
+    }
+
+    @Test
     void distinguishesOverloadsUsingDeclaredTypesInOrder() {
         String source = """
                 package demo;

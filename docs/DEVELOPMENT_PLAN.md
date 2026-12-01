@@ -2104,6 +2104,10 @@ Users can ask natural-language questions about an indexed repository and receive
 
 Build code intelligence features that identify relationships between symbols and determine potential impact from code changes.
 
+**Part 1 implementation checkpoint (13.1–13.3).** P10.1–P10.4 cover the parser contract, shared accepted AST, declaration identity and reference occurrences. P10.5–P10.8 cover whole-file extraction, repository-local binding, the immutable directed graph, both adjacency views and bounded construction. P10.9 verifies these behaviors with offline unit fixtures, including the confirmed Clock/Invoice/Reminder chain. The implemented contract and limits are in [architecture section 26](ARCHITECTURE.md#26-dependency-analysis-architecture).
+
+Part 2 still owns authorized snapshot integration, both HTTP endpoints and impact traversal. Phase-wide security verification, performance measurement and the clean regression remain Part 3 work. The recorded development database stays at V3 and public deployment remains blocked.
+
 
 
 \## Tasks

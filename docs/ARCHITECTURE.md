@@ -933,38 +933,28 @@ When a user opens a file, the system should be able to provide:
 
 ## 26. Dependency Analysis Architecture
 
-Dependency analysis identifies relationships between elements of a codebase.
+Phase 10 Part 1 implements a pure Java engine. `DependencyAnalysis.build(repository, sources, limits, completeInput)` accepts one caller-supplied repository snapshot. The three-argument overload assumes the caller supplied all relevant Java sources. A future snapshot adapter must establish authorization, public identity, publication revision and completeness before using this contract. The engine itself performs no I/O.
 
-Examples include:
+**Evidence and identity.** The engine checks repository and file IDs, path and complete content with the existing sensitive-source policy, then parses each eligible Java file with a fresh accepted JavaParser compilation unit. Files are processed in file UUID order. The first pass records declarations, written occurrences and scope facts. The second pass resolves against the complete eligible index. Neither the AST nor raw source is retained in the result.
 
-- Class A depends on Class B
-- Service A calls Service B
-- Controller A uses Service B
-- Module A imports Module B
-- Method A calls Method B
+An ID combines repository UUID, file UUID, declaration kind and qualified name. File nodes use the repository-relative path. Types use package and named enclosing types. Methods and constructors append their ordered written parameter types, removing generic arguments and normalizing varargs to arrays. This is a syntactic signature. Same-file identity collisions reject the build, and duplicate qualified types across files cannot serve as unique targets. Containment is a separate owner ID. Locations use inclusive one-based JavaParser line and column pairs, with tab size one. Blank files use a file anchor at (1,1).
 
-The dependency system should build a graph representation.
+| Occurrence | Owner and evidence |
+|---|---|
+| IMPORTS | File. Preserve explicit type, static-member and both wildcard forms. |
+| EXTENDS / IMPLEMENTS | Named declaring type. Include interface inheritance and record/enum implementations. |
+| USES | Declaring type for fields and record components, callable for parameters and return type. Descend into arrays, generic arguments and wildcard bounds. |
+| CALLS | Method or explicit constructor body. Capture method name or constructor marker, supported receiver/type, argument count and call-site range. Named member types have their own owners. Lambda bodies, local and anonymous class bodies, initializers and implicit members are outside execution-context coverage. |
 
-Conceptual model:
+**Resolution.** A unique accessible top-level type can bind through a qualified name, explicit import or same-package lookup. A supported explicit static import binds an accessible, uniquely named declared static method. A simple type receiver or explicit object construction can bind a unique accessible declared callable on a target without modeled parents. A zero-argument, zero-parameter, fixed-arity match is confirmed. The same rule with matching positive arity is heuristic because argument types have not been checked. Confidence describes the compile-time reference. There is no runtime dispatch analysis.
 
-Node
-    |
-    +-- Class
-    +-- Interface
-    +-- Method
-    +-- Function
-    +-- Module
+File-wide shadow and import checks deliberately give up some valid bindings. Competing overloads, type variables, receiver shadows, inaccessible targets, unsupported receivers, wildcard imports and missing external types can all produce unresolved occurrences. Inheritance conservatively restricts lookups inside bodies. Nested types are represented as declarations but member-type target lookup, inheritance lookup, compiler-generated members and general Java overload inference are outside this increment.
 
-Edges represent relationships such as:
+Calls with explicit invocation type arguments, construction with explicit class type arguments or diamond inference, and direct construction of an abstract class remain unresolved.
 
-- IMPORTS
-- EXTENDS
-- IMPLEMENTS
-- CALLS
-- USES
-- DEPENDS_ON
+**Graph views.** Each resolved occurrence points from dependent to dependency. Forward and reverse indexes group evidence by unique neighbor. An occurrence includes its source declaration, syntax form, relation, written lookup evidence and range. Identical occurrences deduplicate, while two calls at different columns remain separate. Recursion, cycles and isolated declarations are valid. Cross-file DEPENDS_ON summaries group by file pair **and confidence**, retaining the original kinds and locations. A confirmed-only consumer selects confirmed groups. File summaries use independent adjacency indexes and omit same-file edges.
 
-The dependency graph should be derived from parsed source code and symbol relationships.
+**Limits and coverage.** Defaults are 512 files, 8 MiB aggregate source, 40,000 declarations (including files), 100,000 occurrences and 100,000 resolved occurrence edges. Each summary requires at least one contributing edge. Per-file sensitive-source limits also apply, and qualified identities are capped at 4,096 UTF-16 units. Budget rejection yields a fixed exception and no partial graph. Caller-declared incomplete coverage, a policy exclusion, an unsupported file or a rejected parse disables binding for the entire build. Eligible declarations and unresolved occurrences remain inspectable without disclosing excluded file metadata or parser diagnostics. A complete input may still contain unresolved references.
 
 ## 27. Impact Analysis Architecture
 

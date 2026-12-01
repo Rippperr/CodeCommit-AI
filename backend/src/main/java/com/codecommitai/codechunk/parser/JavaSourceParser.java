@@ -44,6 +44,17 @@ public class JavaSourceParser {
         return new JavaParser(configuration);
     }
 
+    /** A fresh accepted AST owned by the caller. */
+    public CompilationUnit parseCompilationUnit(String sourceCode) {
+        ParseResult<CompilationUnit> result = newParser().parse(sourceCode);
+        CompilationUnit unit = result.getResult().orElseThrow(() ->
+                new JavaSourceParsingException("Java source could not be parsed"));
+        if (!result.isSuccessful()) {
+            throw new JavaSourceParsingException("Java source contains parsing problems: " + result.getProblems());
+        }
+        return unit;
+    }
+
     public List<ParsedCodeUnit> parse(String sourceCode) {
 
         if (sourceCode == null || sourceCode.isBlank()) {
@@ -51,23 +62,7 @@ public class JavaSourceParser {
         }
 
         try {
-            ParseResult<CompilationUnit> parseResult =
-                    newParser().parse(sourceCode);
-
-            CompilationUnit compilationUnit =
-                    parseResult.getResult()
-                            .orElseThrow(() ->
-                                    new JavaSourceParsingException(
-                                            "Java source could not be parsed"
-                                    )
-                            );
-
-            if (!parseResult.isSuccessful()) {
-                throw new JavaSourceParsingException(
-                        "Java source contains parsing problems: "
-                                + parseResult.getProblems()
-                );
-            }
+            CompilationUnit compilationUnit = parseCompilationUnit(sourceCode);
 
             String packageName =
                     compilationUnit.getPackageDeclaration()
