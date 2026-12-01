@@ -933,7 +933,7 @@ When a user opens a file, the system should be able to provide:
 
 ## 26. Dependency Analysis Architecture
 
-Phase 10 Part 1 implements a pure Java engine. `DependencyAnalysis.build(repository, sources, limits, completeInput)` accepts one caller-supplied repository snapshot. The three-argument overload assumes the caller supplied all relevant Java sources. A future snapshot adapter must establish authorization, public identity, publication revision and completeness before using this contract. The engine itself performs no I/O.
+Phase 10 Part 1 implements a pure Java engine. `DependencyAnalysis.build(repository, sources, limits, completeInput)` accepts one caller-supplied repository snapshot. The three-argument overload assumes the caller supplied all relevant Java sources. The authorized Part 2 adapter uses the four-argument overload. The engine itself performs no I/O.
 
 **Evidence and identity.** The engine checks repository and file IDs, path and complete content with the existing sensitive-source policy, then parses each eligible Java file with a fresh accepted JavaParser compilation unit. Files are processed in file UUID order. The first pass records declarations, written occurrences and scope facts. The second pass resolves against the complete eligible index. Neither the AST nor raw source is retained in the result.
 
@@ -955,6 +955,38 @@ Calls with explicit invocation type arguments, construction with explicit class 
 **Graph views.** Each resolved occurrence points from dependent to dependency. Forward and reverse indexes group evidence by unique neighbor. An occurrence includes its source declaration, syntax form, relation, written lookup evidence and range. Identical occurrences deduplicate, while two calls at different columns remain separate. Recursion, cycles and isolated declarations are valid. Cross-file DEPENDS_ON summaries group by file pair **and confidence**, retaining the original kinds and locations. A confirmed-only consumer selects confirmed groups. File summaries use independent adjacency indexes and omit same-file edges.
 
 **Limits and coverage.** Defaults are 512 files, 8 MiB aggregate source, 40,000 declarations (including files), 100,000 occurrences and 100,000 resolved occurrence edges. Each summary requires at least one contributing edge. Per-file sensitive-source limits also apply, and qualified identities are capped at 4,096 UTF-16 units. Budget rejection yields a fixed exception and no partial graph. Caller-declared incomplete coverage, a policy exclusion, an unsupported file or a rejected parse disables binding for the entire build. Eligible declarations and unresolved occurrences remain inspectable without disclosing excluded file metadata or parser diagnostics. A complete input may still contain unresolved references.
+
+### Authorized stored Java analysis
+
+Both endpoints require the live bearer account and `PublicRepositoryAccess.require`. Ownership precedes anonymous GitHub public-identity verification. Source comes exclusively from stored publications. A separate Spring bean captures input in a short read-only REPEATABLE READ transaction. Parsing and traversal run after that transaction returns. There is no writer lock or shared graph cache.
+
+Both SQL reads scope `repository_files` by the verified repository ID and the same Java-candidate predicate (path, file name, extension, language or Java publication outcome). The first checks count, sum and maximum of stored content bytes and the maximum path length before the second selects ordered rows. Hard limits are 512 candidates, 1 MiB per file, 8 MiB aggregate candidate content and 4,096 bytes per path. The Part 1 graph budgets also apply.
+
+Admission requires current publication version, JAVA_SYNTAX, matching path basename and stored file name, permitted path/name, safe nonblank whole source, matching byte size and verified Git blob SHA. Any omitted candidate makes the stored snapshot incomplete. This includes EMPTY, FIXED, fallback, unsupported paths, inconsistent and legacy rows. Rejected parses also disable binding. An empty candidate set gives EMPTY. An external unresolved reference on complete input simply increments the unresolved count. Responses conceal excluded identities and reasons. Approved projected names and paths are checked again before output.
+
+Pending discovery SHA is transient. Readers see the previous committed revision until replacement commits. A repository read can fall between two per-file commits in one indexing job. The scope is **stored Java candidates**. The schema cannot establish completeness against an upstream tree. Snapshot IDs hash a version tag, repository ID, ordered admitted file IDs, paths, verified SHAs and adapter completeness. An equivalent visible snapshot can reuse its ID. Excluded content is outside the fingerprint. Node IDs hash repository ID, file ID, kind and qualified identity. Both IDs are lowercase SHA-256 hex and carry no authority.
+
+**GET /api/v1/repositories/{id}/dependencies** accepts `view=SYMBOL|FILE`, `direction=FORWARD|REVERSE`, optional `kind`, `includeHeuristic=false` and `limit=128` (1–256). First values are defaults. Supplying `node` requires its `snapshot`. Only exact opaque IDs are accepted, so overloaded names are never guessed. The response includes `snapshot, view, nodes, edges, coverage, limited`. Both node count and evidence count use the requested limit. Each edge includes both returned endpoint IDs, kind, underlying contribution, confidence, reason, path and inclusive range. Each cross-file summary occurrence is projected separately. A FILE kind filter can match DEPENDS_ON or its contributing kind. A bounded overview can omit isolated nodes or edges; `limited=true` flags this.
+
+**POST /api/v1/repositories/{id}/impact-analysis** is read-only. Send the IDs returned by GET, for example `{"snapshot":"<snapshot>","node":"<Clock.now ID>","maxDepth":6,"includeHeuristic":false}`. Placeholders in these examples stand for 64 hex characters. A successful response includes `snapshot, seed, direct, indirect, relatedFiles, coverage, status`. For Clock ← Invoice ← Reminder, a representative indirect entry has `distance: 2`, `confidence: "CONFIRMED"` and two path steps in order, Reminder → Invoice and Invoice → Clock. Each step gives an actual call-site range and source path. Related files include the seed's file only if another reached declaration belongs to it.
+
+Reverse BFS marks each ID on enqueue and follows the Part 1 incoming adjacency for the seed's view. First discovery in stable engine neighbor/evidence order wins equal-distance ties. A file summary supplies its first witness per confidence group. Each incoming edge records one predecessor. Iterative reconstruction validates contiguous endpoints and termination at the seed. Any heuristic step makes the returned witness heuristic. A different confirmed path might exist. The seed, repeated occurrences and cycles never add duplicate dependents.
+
+Depth defaults to 6 (1–12). Fixed ceilings are 257 visited IDs including the seed, 4,096 examined evidence entries, 128 dependents/paths and 512 aggregate path steps. EXHAUSTED means the admitted traversal finished. DEPTH_LIMIT, WORK_LIMIT and RESPONSE_LIMIT report constrained results. INCOMPLETE disables all binding. Coverage reports STORED_JAVA, status, binding availability, declaration count and resolved/unresolved occurrence counts for the whole graph, independent of filters. Errors use sanitized 400 for invalid input, 401 for authentication, concealed 404 for resources/selectors, 409 for stale snapshots, 413 for build limits, 422 for unsafe derived display metadata and generic 500 for unexpected failures.
+
+Coverage limitations are fixed codes. A verified safe fallback publication, or a rejected parse of otherwise complete input, can report UNSUPPORTED_JAVA. Other incomplete input reports STORED_INPUT_INCOMPLETE. The fingerprint includes the adapter's fallback flag. Neither code identifies an excluded file.
+
+Example GET response for an empty stored Java snapshot (identifier abbreviated):
+
+```json
+{"snapshot":"<snapshot>","view":"SYMBOL","nodes":[],"edges":[],"coverage":{"scope":"STORED_JAVA","status":"EMPTY","bindingsAvailable":true,"declarations":0,"resolved":0,"unresolved":0,"limitations":[]},"limited":false}
+```
+
+Example impact response for a single class with no known dependents:
+
+```json
+{"snapshot":"<snapshot>","seed":{"id":"<node>","kind":"CLASS","qualified":"Clock","path":"Clock.java","range":{"line":1,"column":1,"endLine":1,"endColumn":14}},"direct":[],"indirect":[],"relatedFiles":[],"coverage":{"scope":"STORED_JAVA","status":"COMPLETE","bindingsAvailable":true,"declarations":2,"resolved":0,"unresolved":0,"limitations":[]},"status":"EXHAUSTED"}
+```
 
 ## 27. Impact Analysis Architecture
 
@@ -1047,6 +1079,7 @@ All paths below are relative to `/api/v1`. Each listed enabled method requires a
 | `POST /repositories/{repositoryId}/embeddings`, `POST /chunks/{chunkId}/embedding` | Enabled. Checks ownership before loading stored chunks, calling the embedding provider, or writing vectors. |
 | `POST /repositories/{repositoryId}/files/download` | Retired and denied. Its old controller returns 410 if reached in isolation. |
 | `POST /repositories/{repositoryId}/search`, `POST /repositories/{repositoryId}/chat` | Enabled. Check ownership and current public source identity before retrieval, query embeddings, prompt construction, or generation. Scope keyword, semantic, hybrid, and RAG evidence in SQL. |
+| `GET /repositories/{id}/dependencies`, `POST /repositories/{id}/impact-analysis` | Bearer account, persisted ownership and current public identity precede the bounded stored Java snapshot. Selectors resolve within the resulting graph. |
 | `GET /search` | Retired. The controller mapping is removed and default-deny blocks external access. Internal vector retrieval remains available. Any future multi-repository retrieval must explicitly scope candidates by owner before ranking and limiting. |
 
 User-driven discovery and indexing verify upstream public identity by GitHub repository ID and full name before fetching the tree. Tree and blob requests omit the shared token. Indexing rechecks public identity after downloading and validating blobs, before publication or deletion. Direct contents and tree reads also recheck identity and visibility before returning the response.

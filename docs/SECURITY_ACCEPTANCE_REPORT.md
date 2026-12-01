@@ -45,6 +45,7 @@ Paths below use the `/api/v1` prefix unless shown with a leading `/actuator`. Th
 | `GET /indexing/jobs/{jobId}`, `POST /indexing/jobs/{jobId}/execute` | Bearer | Owned persisted job and associated repository, fixed diagnostic response |
 | `POST /repositories/{repositoryId}/embeddings`, `POST /chunks/{chunkId}/embedding` | Bearer | Repository or chunk-to-file ownership, public identity, whole-source preflight |
 | `POST /repositories/{repositoryId}/search`, `POST /repositories/{repositoryId}/chat` | Bearer | Ownership and current public source before retrieval or provider work |
+| `GET /repositories/{id}/dependencies`, `POST /repositories/{id}/impact-analysis` | Bearer | Ownership and current public identity precede repository-scoped committed snapshot reads. Only eligible evidence enters bounded responses and impact paths. |
 | `GET /search`, alternate global search paths, and `POST /repositories/{repositoryId}/files/download` | Denied | Global mapping removed. Retired download controller returns 410 in isolation and is denied by the deployed filter policy. |
 | Other Actuator routes, unknown routes, unsupported methods, OAuth2 metadata and DPoP routes, and ERROR/FORWARD dispatches | Denied | Default-deny and dispatcher policy |
 

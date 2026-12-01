@@ -2,6 +2,10 @@
 
 CodeCommit AI is a Java 21 and Spring Boot backend for indexing GitHub repositories, searching source code, and answering questions with cited source excerpts. It uses PostgreSQL with pgvector, Flyway, and Gemini.
 
+## Java dependency analysis
+
+The backend also serves dependency and impact analysis over an owner's stored Java publications. Start with `GET /api/v1/repositories/{id}/dependencies`, then send its snapshot and a node ID to `POST /api/v1/repositories/{id}/impact-analysis`. Both routes require a bearer token and a currently public repository. [Analysis contracts and limits](docs/ARCHITECTURE.md#authorized-stored-java-analysis)
+
 ## Registration
 
 `POST /api/v1/auth/register` accepts a JSON object with `displayName`, `email`, and `password`. Success returns HTTP **201** with `id`, `displayName`, `email`, `role`, and `createdAt`. Invalid requests return **400**, duplicate registration returns **409**, and unexpected failures return a sanitized **500**.

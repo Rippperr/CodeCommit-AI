@@ -312,11 +312,127 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
         return client;
     }
 
+    private void analysisFile(UUID repo, String path, String source) throws Exception {
+        db.update("""
+                insert into repository_files(repository_id,path,file_name,content,file_size_bytes,github_sha,chunker_version,chunking_outcome)
+                values (?,?,?,?,?,?,1,'JAVA_SYNTAX')
+                """, repo,path,path,source,source.getBytes(StandardCharsets.UTF_8).length,sha(source));
+    }
+
+    private String selector(tools.jackson.databind.JsonNode graph, String qualified) {
+        for (var node : graph.get("nodes")) if (node.get("qualified").asString().equals(qualified))
+            return node.get("id").asString();
+        throw new AssertionError("Expected node unavailable");
+    }
+
+    @Test void storedGraphAndImpactShareEvidenceSelectorsAndCoverage() throws Exception {
+        var owner = account();
+        var fixture = fixture(owner);
+        UUID repo = fixture.repo();
+        db.update("delete from repository_files where repository_id=?",repo);
+        var deps = get("/repositories/"+repo+"/dependencies");
+        var impact = post("/repositories/"+repo+"/impact-analysis");
+        perform(deps,owner.bearer()).andExpect(jsonPath("$.coverage.status").value("EMPTY"));
+        analysisFile(repo,"Clock.java","final class Clock { static long now(){ return 0L; } }");
+        String invoice = "final class Invoice { static long due(){ return Clock.now(); } }";
+        analysisFile(repo,"Invoice.java",invoice);
+        analysisFile(repo,"Reminder.java","final class Reminder { long deadline(){ return Invoice.due(); } }");
+        var before = perform(deps,owner.bearer()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.coverage.resolved").value(2))
+                .andExpect(content().string(not(containsString("return 0L")))).andReturn().getResponse().getContentAsString();
+        var graph = json.readTree(before);
+        var foreignOwner = account();
+        var foreign = fixture(foreignOwner);
+        db.update("delete from repository_files where repository_id=?",foreign.repo());
+        analysisFile(foreign.repo(),"Clock.java","class Clock { static int now(){return 1;} }");
+        var foreignGraph = json.readTree(perform(get("/repositories/"+foreign.repo()+"/dependencies"),foreignOwner.bearer())
+                .andReturn().getResponse().getContentAsString());
+        perform(deps,owner.bearer()).andExpect(content().string(before));
+        String snapshot = graph.get("snapshot").asString(), now = selector(graph,"Clock.now()");
+        var request = Map.of("snapshot",snapshot,"node",now);
+        perform(impact,owner.bearer(),request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.direct[0].node.qualified").value("Invoice.due()"))
+                .andExpect(jsonPath("$.direct[0].distance").value(1))
+                .andExpect(jsonPath("$.indirect[0].distance").value(2))
+                .andExpect(jsonPath("$.indirect[0].confidence").value("CONFIRMED"))
+                .andExpect(jsonPath("$.indirect[0].path[0].from").value(selector(graph,"Reminder.deadline()")))
+                .andExpect(jsonPath("$.indirect[0].path[0].to").value(selector(graph,"Invoice.due()")))
+                .andExpect(jsonPath("$.indirect[0].path[1].to").value(now))
+                .andExpect(jsonPath("$.indirect[0].path[1].range.column").value(invoice.indexOf("Clock.now()")+1))
+                .andExpect(jsonPath("$.relatedFiles",containsInAnyOrder("Invoice.java","Reminder.java")))
+                .andExpect(jsonPath("$.status").value("EXHAUSTED"));
+        perform(impact,owner.bearer(),Map.of("snapshot",snapshot,"node",selector(graph,"Clock.java")))
+                .andExpect(jsonPath("$.indirect[0].path[0].kind").value("DEPENDS_ON"));
+        perform(get(deps.path()+"?view=FILE&kind=CALLS"),owner.bearer()).andExpect(jsonPath("$.edges.length()").value(2))
+                .andExpect(jsonPath("$.edges[0].contribution").value("CALLS"));
+        perform(get(deps.path()+"?node="+now+"&snapshot="+snapshot+"&direction=REVERSE"),owner.bearer())
+                .andExpect(jsonPath("$.edges.length()").value(1)).andExpect(jsonPath("$.edges[0].to").value(now));
+        perform(get(deps.path()+"?node="+now+"&snapshot="+snapshot),owner.bearer()).andExpect(jsonPath("$.edges.length()").value(0));
+        perform(get(deps.path()+"?limit=1"),owner.bearer()).andExpect(jsonPath("$.limited").value(true))
+                .andExpect(jsonPath("$.nodes.length()").value(1)).andExpect(jsonPath("$.edges.length()").value(0));
+        perform(impact,owner.bearer(),Map.of("node",selector(foreignGraph,"Clock.now()"),"snapshot",snapshot))
+                .andExpect(status().isNotFound());
+        perform(impact,owner.bearer(),Map.of("node","ghp_"+"Z".repeat(36),"snapshot",snapshot))
+                .andExpect(status().isBadRequest()).andExpect(content().string(not(containsString("ghp_"))));
+        String unsafe = "class Invoice { /* ghp_" + "Z".repeat(36) + " */ }";
+        db.update("update repository_files set content=?,github_sha=?,file_size_bytes=? where repository_id=? and path='Invoice.java'",
+                unsafe,sha(unsafe),unsafe.length(),repo);
+        var incomplete = json.readTree(perform(deps,owner.bearer()).andExpect(jsonPath("$.coverage.status").value("INCOMPLETE"))
+                .andExpect(jsonPath("$.edges.length()").value(0)).andExpect(content().string(not(containsString("Invoice"))))
+                .andReturn().getResponse().getContentAsString());
+        perform(impact,owner.bearer(),request).andExpect(status().isConflict());
+        perform(impact,owner.bearer(),Map.of("node",now,"snapshot",incomplete.get("snapshot").asString()))
+                .andExpect(jsonPath("$.status").value("INCOMPLETE")).andExpect(jsonPath("$.indirect.length()").value(0));
+        db.update("update repository_files set content=?,github_sha=?,file_size_bytes=?,chunking_outcome='JAVA_FALLBACK' where repository_id=? and path='Invoice.java'",
+                invoice,sha(invoice),invoice.length(),repo);
+        perform(deps,owner.bearer()).andExpect(jsonPath("$.coverage.limitations[0]").value("UNSUPPORTED_JAVA"));
+        String malformed = "class InvisibleSyntaxDetail {";
+        db.update("update repository_files set content=?,github_sha=?,file_size_bytes=?,chunking_outcome='JAVA_SYNTAX' where repository_id=? and path='Invoice.java'",
+                malformed,sha(malformed),malformed.length(),repo);
+        perform(deps,owner.bearer()).andExpect(jsonPath("$.coverage.bindingsAvailable").value(false))
+                .andExpect(content().string(not(containsString("InvisibleSyntaxDetail"))));
+        db.update("delete from repository_files where repository_id=? and path='Invoice.java'",repo);
+        analysisFile(repo,"Tool.java","class Tool { static void use(int n){} }");
+        analysisFile(repo,"Caller.java","class Caller { void f(){ Tool.use(1); } }");
+        perform(get(deps.path()+"?kind=CALLS"),owner.bearer()).andExpect(jsonPath("$.edges.length()").value(0));
+        perform(get(deps.path()+"?view=FILE&includeHeuristic=true&kind=CALLS"),owner.bearer())
+                .andExpect(jsonPath("$.edges.length()").value(1)).andExpect(jsonPath("$.edges[0].confidence").value("HEURISTIC"));
+        perform(impact,owner.bearer(),Map.of("snapshot",snapshot,"node","Clock.now()"))
+                .andExpect(status().isBadRequest());
+        perform(impact,owner.bearer(),Map.of("snapshot",snapshot,"node",now,"source","untrusted"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(embeddings,textProvider);
+    }
+
+    @Autowired private org.springframework.security.oauth2.jwt.JwtEncoder encoder;
+    @Autowired private com.codecommitai.auth.config.JwtProperties jwtProperties;
+
+    @Test void bothAnalysisReadsRejectExpiredAndInactiveAccountsAndPrivateRepositories() throws Exception {
+        var owner = account();
+        var f = fixture(owner);
+        var oldTokens = new JwtService(encoder,jwtProperties,java.time.Clock.fixed(Instant.EPOCH,java.time.ZoneOffset.UTC));
+        var expired = "Bearer "+oldTokens.issue(new AuthenticatedUser(owner.id(),"fixture@example.com",Role.USER)).accessToken();
+        var disabled = account();
+        var deleted = account();
+        db.update("update users set enabled=false where id=?",disabled.id());
+        db.update("delete from users where id=?",deleted.id());
+        doThrow(new com.codecommitai.exception.ResourceNotFoundException("Unavailable")).when(github).requirePublicSource(any());
+        for (var route : List.of(get("/repositories/"+f.repo()+"/dependencies"),post("/repositories/"+f.repo()+"/impact-analysis"))) {
+            for (var denied : List.of(expired,disabled.bearer(),deleted.bearer()))
+                perform(route,denied).andExpect(status().isUnauthorized());
+            perform(route,owner.bearer()).andExpect(status().isNotFound());
+        }
+        verify(github,times(2)).requirePublicSource(any());
+        verifyNoMoreInteractions(github);
+        verifyNoInteractions(embeddings,textProvider);
+    }
+
     private List<Route> resourceRoutes(Resources resource) {
         String repo = "/repositories/" + resource.repo();
         String githubPath = "/github/repositories/fixture/" + resource.name();
         return List.of(get(repo), get(githubPath), get(githubPath + "/contents"), get(githubPath + "/contents/src/Foo.java"),
-                get(githubPath + "/tree"), post(repo + "/files/discover"), post(repo + "/chunks"), post(repo + "/java-upgrade"),
+                get(githubPath + "/tree"), get(repo + "/dependencies"), post(repo + "/impact-analysis"),
+                post(repo + "/files/discover"), post(repo + "/chunks"), post(repo + "/java-upgrade"),
                 post("/files/" + resource.file() + "/chunks"), post(repo + "/embeddings"),
                 post("/chunks/" + resource.chunk() + "/embedding"), post("/indexing" + repo),
                 get("/indexing" + repo + "/jobs"), get("/indexing/jobs/" + resource.job()),
@@ -350,6 +466,7 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
     private ResultActions perform(Route route, String bearer, Object body) throws Exception {
         var request = request(route.method(), PREFIX + route.path());
         if (bearer != null) request.header(HttpHeaders.AUTHORIZATION, bearer);
+        if (body == null && route.path().endsWith("/impact-analysis")) body = Map.of();
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
         return mvc.perform(request);
     }
