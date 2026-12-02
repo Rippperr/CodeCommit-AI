@@ -85,6 +85,8 @@ Source screening is best effort and does not establish permission to transmit al
 
 ## Deployment-readiness matrix
 
+Phase 10 subsequently verified both repository analysis routes in the 402-test clean offline regression. Signed bearer isolation, published source checks and bounded response evidence are recorded in the [Phase 10 acceptance report](DEPENDENCY_ANALYSIS_ACCEPTANCE_REPORT.md). The deployment gates below remain open.
+
 | Gate | Current status and why it matters | Next action and evidence required | Blocks public deployment |
 | --- | --- | --- | --- |
 | Development schema, backups, and rollback | **BLOCKED.** Recorded V3, with V4–V6 verified only in disposable PostgreSQL. | Approve a development rollout. Restore-test a backup, rehearse on a populated copy, confirm Flyway validation and data preservation, and verify rollback or restore criteria. | Yes |

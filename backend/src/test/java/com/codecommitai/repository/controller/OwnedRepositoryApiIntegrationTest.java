@@ -350,6 +350,10 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
         perform(deps,owner.bearer()).andExpect(content().string(before));
         String snapshot = graph.get("snapshot").asString(), now = selector(graph,"Clock.now()");
         var request = Map.of("snapshot",snapshot,"node",now);
+        var foreignSelection = Map.of("snapshot",foreignGraph.get("snapshot").asString(),
+                "node",selector(foreignGraph,"Clock.now()"));
+        perform(impact,owner.bearer(),foreignSelection).andExpect(status().isConflict());
+        perform(impact,foreignOwner.bearer(),request).andExpect(status().isNotFound());
         perform(impact,owner.bearer(),request).andExpect(status().isOk())
                 .andExpect(jsonPath("$.direct[0].node.qualified").value("Invoice.due()"))
                 .andExpect(jsonPath("$.direct[0].distance").value(1))
@@ -402,6 +406,16 @@ class OwnedRepositoryApiIntegrationTest extends PostgresIntegrationTest {
         perform(impact,owner.bearer(),Map.of("snapshot",snapshot,"node",now,"source","untrusted"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(embeddings,textProvider);
+    }
+
+    @Test void screensQualifiedNamesAssembledFromIndividuallySafeSourceTokens() throws Exception {
+        var owner = account();
+        var f = fixture(owner);
+        String source = "package eyJFixture; class Outer { class SyntheticInner {} }";
+        assertTrue(com.codecommitai.security.source.SensitiveSourcePolicy.safeSource("Outer.java",source));
+        analysisFile(f.repo(),"Outer.java",source);
+        perform(get("/repositories/"+f.repo()+"/dependencies"),owner.bearer())
+                .andExpect(status().is(422)).andExpect(content().string(not(containsString("eyJFixture"))));
     }
 
     @Autowired private org.springframework.security.oauth2.jwt.JwtEncoder encoder;

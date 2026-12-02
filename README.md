@@ -6,6 +6,8 @@ CodeCommit AI is a Java 21 and Spring Boot backend for indexing GitHub repositor
 
 The backend also serves dependency and impact analysis over an owner's stored Java publications. Start with `GET /api/v1/repositories/{id}/dependencies`, then send its snapshot and a node ID to `POST /api/v1/repositories/{id}/impact-analysis`. Both routes require a bearer token and a currently public repository. [Analysis contracts and limits](docs/ARCHITECTURE.md#authorized-stored-java-analysis)
 
+Offline backend acceptance passed 402 clean tests. The local benchmark measured graph construction and impact traversal separately on 25, 100 and 500 synthetic Java files. Integrated runtime qualification and public deployment remain pending. [Phase 10 acceptance and measurements](docs/DEPENDENCY_ANALYSIS_ACCEPTANCE_REPORT.md)
+
 ## Registration
 
 `POST /api/v1/auth/register` accepts a JSON object with `displayName`, `email`, and `password`. Success returns HTTP **201** with `id`, `displayName`, `email`, `role`, and `createdAt`. Invalid requests return **400**, duplicate registration returns **409**, and unexpected failures return a sanitized **500**.

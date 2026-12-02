@@ -958,6 +958,8 @@ Calls with explicit invocation type arguments, construction with explicit class 
 
 ### Authorized stored Java analysis
 
+Phase 10 verification covers both API boundaries, committed snapshot consistency, conservative binding and bounded impact traversal. Local measurements and the independent clean regression are recorded in the [Phase 10 acceptance report](DEPENDENCY_ANALYSIS_ACCEPTANCE_REPORT.md).
+
 Both endpoints require the live bearer account and `PublicRepositoryAccess.require`. Ownership precedes anonymous GitHub public-identity verification. Source comes exclusively from stored publications. A separate Spring bean captures input in a short read-only REPEATABLE READ transaction. Parsing and traversal run after that transaction returns. There is no writer lock or shared graph cache.
 
 Both SQL reads scope `repository_files` by the verified repository ID and the same Java-candidate predicate (path, file name, extension, language or Java publication outcome). The first checks count, sum and maximum of stored content bytes and the maximum path length before the second selects ordered rows. Hard limits are 512 candidates, 1 MiB per file, 8 MiB aggregate candidate content and 4,096 bytes per path. The Part 1 graph budgets also apply.

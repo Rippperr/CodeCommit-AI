@@ -88,6 +88,10 @@ class AnalysisSnapshotTest extends PostgresIntegrationTest {
             assertFalse(snapshot.capture(repo).complete());
             assertTrue(snapshot.capture(repo).sources().isEmpty());
         }
+        db.update("update repository_files set path='Old.java', github_sha=? where id=?",sha("class New {}"),file);
+        var mismatched = snapshot.capture(repo);
+        assertFalse(mismatched.complete());
+        assertTrue(mismatched.sources().isEmpty());
     }
 
     @Test void extensionOnlyLegacyCandidateCannotDisappearFromCompletenessAssessment() {

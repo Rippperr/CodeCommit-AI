@@ -174,12 +174,12 @@ class DependencyAnalysisTest {
                 }
                 abstract class Base { Base() {} }
                 class Use {
-                    void f() { Tool.<String>run(); new <String>Tool(); new Tool<String>(); new Base(); }
+                    void f() { Tool.<String>run(); new <String>Tool(); new Tool<String>(); new Tool<>(); new Base(); }
                 }
                 """));
         var results = calls(graph, "Use.f()");
         assertFalse(graph.incompleteInput());
-        assertEquals(4, results.size());
+        assertEquals(5, results.size());
         assertTrue(results.stream().allMatch(b -> b.confidence() == Confidence.UNRESOLVED && b.target() == null));
         assertTrue(graph.symbols().forward(node(graph, "Use.f()")).isEmpty());
     }
@@ -246,6 +246,9 @@ class DependencyAnalysisTest {
 
     @Test void rejectsMixedRepositoriesAndEveryBuildBudgetWithoutPartialOutput() {
         var file = source("A.java", "class A { static void a() { A.a(); } }");
+        var exact = new Limits(1, file.content().length(), 3, 1, 1);
+        var graph = new DependencyAnalysis().build(REPO, List.of(file), exact, true);
+        assertEquals(Confidence.CONFIRMED, graph.bindings().getFirst().confidence());
         assertThrows(IllegalArgumentException.class, () -> build(file, new Source(new UUID(9, 9),
                 UUID.randomUUID(), "B.java", "class B {}")));
         for (var limit : List.of(new Limits(0, 1000, 3, 1, 1), new Limits(1, 4, 3, 1, 1),

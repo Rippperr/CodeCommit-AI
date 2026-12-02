@@ -29,6 +29,11 @@ class ImpactTraversalTest {
         assertEquals(data.node(seed).id(), top.path().getLast().to());
         assertEquals(ImpactTraversal.Status.EXHAUSTED, full.status());
         assertEquals(full, new ImpactTraversal(data,bounds).run(seed,6,false));
+        assertEquals(full, new ImpactTraversal(data,new ImpactTraversal.Bounds(4,100,3,4)).run(seed,6,false));
+        var visitedLimit = new ImpactTraversal(data,new ImpactTraversal.Bounds(3,100,3,4)).run(seed,6,false);
+        assertEquals(ImpactTraversal.Status.WORK_LIMIT,visitedLimit.status());
+        assertEquals(2,visitedLimit.direct().size());
+        assertTrue(visitedLimit.indirect().isEmpty());
         assertEquals(ImpactTraversal.Status.DEPTH_LIMIT, new ImpactTraversal(data,bounds).run(seed,1,false).status());
         assertEquals(ImpactTraversal.Status.WORK_LIMIT, new ImpactTraversal(data,new ImpactTraversal.Bounds(10,1,10,10)).run(seed,6,false).status());
         assertEquals(ImpactTraversal.Status.RESPONSE_LIMIT, new ImpactTraversal(data,new ImpactTraversal.Bounds(10,100,1,10)).run(seed,6,false).status());
