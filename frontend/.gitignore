@@ -1,0 +1,6 @@
+playwright-report/
+test-results/
+playwright/.cache/
+blob-report/
+*.tsbuildinfo
+.vite/
