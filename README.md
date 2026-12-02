@@ -8,6 +8,10 @@ The backend also serves dependency and impact analysis over an owner's stored Ja
 
 Offline backend acceptance passed 402 clean tests. The local benchmark measured graph construction and impact traversal separately on 25, 100 and 500 synthetic Java files. Integrated runtime qualification and public deployment remain pending. [Phase 10 acceptance and measurements](docs/DEPENDENCY_ANALYSIS_ACCEPTANCE_REPORT.md)
 
+## Frontend planning
+
+Phase 11 starts with the proposed [SPA architecture](docs/FRONTEND_ARCHITECTURE.md), the [implemented HTTP contracts](docs/FRONTEND_API_CONTRACTS.md) and the [frontend delivery plan](docs/FRONTEND_DEVELOPMENT_PLAN.md).
+
 ## Registration
 
 `POST /api/v1/auth/register` accepts a JSON object with `displayName`, `email`, and `password`. Success returns HTTP **201** with `id`, `displayName`, `email`, `role`, and `createdAt`. Invalid requests return **400**, duplicate registration returns **409**, and unexpected failures return a sanitized **500**.

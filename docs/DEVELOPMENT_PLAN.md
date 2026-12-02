@@ -2286,6 +2286,8 @@ Users can inspect code relationships and determine which parts of a repository m
 
 \# 14. Phase 11 - Frontend Application
 
+For implementation scope and offline acceptance at the Phase 10 checkpoint, use the [Phase 11 frontend milestones](FRONTEND_DEVELOPMENT_PLAN.md) and [current API inventory](FRONTEND_API_CONTRACTS.md). The feature descriptions below record the original roadmap.
+
 
 
 \## Objective
