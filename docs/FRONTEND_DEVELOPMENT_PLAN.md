@@ -26,4 +26,6 @@ P11.0 is the documentation checkpoint at `e0434f2`. Each subsequent step is prop
 
 ## Independent gates
 
+The [P11.1.1 toolchain qualification](FRONTEND_TOOLCHAIN_DECISIONS.md) records the environment, exact candidate versions and separate P11.1.2 installation and P11.1.3 verification criteria.
+
 Frontend fixtures can exercise V6-shaped contracts while the recorded development schema is V3. Applying development migrations, assigning legacy owners, any V7 change, configured runtime integration, live GitHub/Gemini checks and deployment require separate decisions. Offline frontend qualification cannot establish those outcomes. Public deployment remains blocked. Preserve the [backend security evidence](SECURITY_ACCEPTANCE_REPORT.md) and [Phase 10 results](DEPENDENCY_ANALYSIS_ACCEPTANCE_REPORT.md); rerunning backend regression is outside this documentation checkpoint.
