@@ -10,10 +10,14 @@
   "packageManager": "npm@11.19.0",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
+    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tsconfig.test.json",
     "lint": "eslint .",
     "build": "npm run typecheck && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:browser": "playwright test",
+    "browsers:install": "playwright install chromium firefox webkit"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",

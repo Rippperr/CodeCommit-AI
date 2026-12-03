@@ -1,6 +1,6 @@
 # CodeCommit AI frontend
 
-This foundation screen mounts React in StrictMode and displays the project identity with local CSS and system fonts. The screen makes no API calls. Browser smoke tests, Vitest configuration and the TanStack Query connectivity probe belong to P11.1.3.
+This foundation screen mounts React in StrictMode and displays the project identity with local CSS and system fonts. The screen makes no API calls. See the [foundation qualification report](../docs/FRONTEND_FOUNDATION_ACCEPTANCE_REPORT.md) for component, connectivity and browser evidence.
 
 ## Local development
 
@@ -10,12 +10,20 @@ Run these commands from `frontend/` with Node **24.21.0** and npm **11.19.0**. O
 |---|---|
 | `npm.cmd ci --strict-peer-deps` | Install the exact locked tree from the public npm registry. |
 | `npm.cmd run dev` | Serve locally at http://localhost:5173. An occupied port stops startup. |
-| `npm.cmd run typecheck` | Check browser source and Node tooling independently of bundling. |
+| `npm.cmd run typecheck` | Check browser source, tooling and tests independently of bundling. |
 | `npm.cmd run lint` | Run the scoped ESLint flat configuration. |
-| `npm.cmd run build` | Run both TypeScript checks and generate production assets in dist/. |
+| `npm.cmd run build` | Typecheck all three configurations and generate production assets in dist/. |
 | `npm.cmd run preview` | Preview the last build on localhost, default port 4173. |
 
-## Files and configuration
+## Running foundation tests
+
+Run `npm.cmd test` for one Vitest run, or `npm.cmd run test:watch` during editing. Vitest uses jsdom and discovers only `tests/unit/**/*.test.{ts,tsx}`. The setup installs jest-dom matchers, rejects unexpected browser transport calls, and restores the test environment after each case.
+
+Use `npm.cmd run browsers:install` once per Playwright revision to install the three engines using the locked local CLI. Run `npm.cmd run build`, then `npm.cmd run test:browser`. Playwright discovers only `tests/browser/**/*.spec.ts`, starts a temporary production preview at http://127.0.0.1:4179 and requires the port to be free. Each case gets a fresh context. Browser downloads and generated results are local artifacts.
+
+## Source layout
+
+The P11.1.3 regression passed four Vitest tests and twelve production browser cases across Chromium, Firefox and WebKit. Use the existing matching browser cache when available. Full versions, viewport results and isolation limits are in the qualification report above.
 
 - `index.html` and `src/main.tsx` define the HTML and React entry points. `src/App.tsx` contains the foundation screen.
 - `src/styles.css` imports Tailwind CSS 4 and defines six theme colors and the system font stack. `vite.config.ts` registers the React and Tailwind plugins and pins production JavaScript targets.

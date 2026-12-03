@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint'
 export default defineConfig([
   globalIgnores(['dist/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'blob-report/**']),
   {
-    files: ['src/**/*.{ts,tsx}', 'vite.config.ts'],
+    files: ['src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}', '*.config.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
   },
   {
@@ -17,7 +17,11 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['*.config.js', 'vite.config.ts'],
+    files: ['tests/unit/**/*.{ts,tsx}'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['*.config.js', '*.config.ts', 'tests/browser/**/*.ts'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.nodeBuiltin },
   },
