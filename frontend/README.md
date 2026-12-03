@@ -2,7 +2,7 @@
 
 This foundation screen mounts React in StrictMode and displays the project identity with local CSS and system fonts. The screen makes no API calls. See the [foundation qualification report](../docs/FRONTEND_FOUNDATION_ACCEPTANCE_REPORT.md) for component, connectivity and browser evidence.
 
-The foundation page offers a keyboard-accessible Appearance selector for dark, light or system preference. It stores only `codecommit-ai.theme`. The [design system](../docs/FRONTEND_DESIGN_SYSTEM.md) documents the palettes, contrast matrix, motion and production qualification.
+The shared header offers a keyboard-accessible Appearance selector for dark, light or system preference. It stores only `codecommit-ai.theme`. The [design system](../docs/FRONTEND_DESIGN_SYSTEM.md) documents palettes, contrast and shell interaction conventions.
 
 ## Local development
 
@@ -27,7 +27,7 @@ Use `npm.cmd run browsers:install` once per Playwright revision to install the t
 
 The P11.1.3 regression passed four Vitest tests and twelve production browser cases across Chromium, Firefox and WebKit. Use the existing matching browser cache when available. Full versions, viewport results and isolation limits are in the qualification report above.
 
-- `index.html` and `src/main.tsx` mount the browser router. `src/app/routes.tsx` composes route objects and the nested outlet. `src/app/RouteViews.tsx` owns layout, recovery and unavailable views. The root feature lives in `src/features/foundation/FoundationPage.tsx`. It uses the shared accessible `src/components/PagePanel.tsx`. Dependencies run from app to features to shared components using relative imports. Shared components have no feature or router dependencies.
+- `index.html` and `src/main.tsx` mount the browser router. `src/app/routes.tsx` supplies public breadcrumb labels and nests feature content inside the outlet in `src/app/AppShell.tsx`. `src/app/RouteViews.tsx` owns unavailable, missing and standalone failure views. `src/features/foundation/FoundationPage.tsx` renders the overview and planned capability descriptions. The app composes features and shared components using relative imports.
 - `src/styles.css` imports Tailwind CSS 4 and defines six theme colors and the system font stack. `vite.config.ts` registers the React and Tailwind plugins and pins production JavaScript targets.
 - `tsconfig.json` holds shared strict options. `tsconfig.app.json` scopes JSX and browser libraries to the app. `tsconfig.node.json` checks Vite configuration with Node types. `eslint.config.js` separates browser and tooling rules.
 - `package.json`, `package-lock.json` and `.npmrc` record exact direct versions, resolved packages, registry and strict peer policy. Use npm ci for an existing checkout. Changes to the approved pins require review.
@@ -70,3 +70,27 @@ The prior 23 direct pins remain unchanged. The new MIT router adds two MIT trans
 Independent typecheck, lint and production build passed. Vitest passed 15 tests in three files, including all reserved routes, recovery, an unknown nested path and the original three offline probes. All 12 Playwright journeys passed with zero skips across the three engines and four viewport widths. Each exercised direct deep links, return home, back/forward and an unmatched document, with the existing network and rendering assertions active. Use the test commands above with the existing browser cache.
 
 Initial production JavaScript measured 316182 bytes raw and 98801 bytes gzip, up 30725 gzip bytes from the pre-router foundation and below the 250 KB initial budget. CSS measured 6746/2255 bytes raw/gzip and HTML 446/285. There are no lazy chunks. The increase includes the history/data router, DOM provider and route views. Source and asset checks found no test interception, mock authentication or credential markers.
+
+## P11.2.3 shell qualification
+
+Overview is the sole sidebar destination. Planned capabilities contain no links or fabricated data. Reserved URLs show generic unavailable content; the title and breadcrumb derive from trusted route handles. The root title is CodeCommit AI. Unavailable and missing pages use their state label followed by the product name. The standalone failure view uses Page error and provides a return-home link independently of the shell.
+
+AppShell owns the header, desktop rail, native drawer, skip link and nested outlet. Client navigation focuses main after a location-key change. Initial render and theme changes preserve focus. Opening the drawer focuses Close; Escape and explicit close return to the trigger. Navigation and desktop resize move focus to main. The drawer mirrors the element’s current open state when handling an asynchronous close event, including rapid reopening. It releases background pointer and keyboard interaction on dismissal. No custom focus trap or persisted navigation state is used.
+
+**Review findings.** SHELL-01 added one normal-motion journey per engine at 360px, including three immediate keyboard open/Escape cycles, the 180ms transition, reopening, desktop resize, scroll unlock, background focus recovery and navigation. These probes exposed Chromium focus loss under animation. The final fix releases native modal overlay behavior immediately and reads the live dialog state on close notifications. SHELL-02 exercises initial close-button focus, forward and reverse movement, six repeated presses in each direction, explicit attempts to focus a background control, trigger restoration and destination focus. The test allows the browser chrome boundary and requires both drawer controls to remain reachable. No application-level keyboard trap is involved.
+
+**Dependency evidence.** Node 24.21.0 and npm 11.19.0 resolved from the standard Windows installation. The ISC-licensed lucide-react 1.86.0 manifest declares no Node engine or runtime dependencies; the React peer includes 19 and its optional declaration peer accepts the installed React types. Verified the published declarations, installed named exports and compilation under TypeScript 6.0.3. The 24 previous pins and existing package entries are unchanged. Lucide is the only added package, bringing direct pins to 25. Its official registry archive has SHA-512 integrity. The exact-version public advisory check and full npm audit returned zero applicable advisories in the checked sources. Clean npm ci with strict peers passed during initial implementation. Lock SHA-256 before and after ci and at final verification was `9B53CEE54AB3E6F53717ADE705B7973DE669ED5CED57E487E91D06EDBDE63F16`. [Exact manifest](https://registry.npmjs.org/lucide-react/1.86.0)
+
+**Evidence provenance.** Before the resume the owner independently passed typecheck, lint, build (5.20s), 24 Vitest cases and 12 Playwright journeys (23.4s) and approved five screenshots. Final verification used the updated tests and the owner's existing browser cache. The reduced-motion matrix still covers Chromium, Firefox and WebKit at 360, 768, 1024 and 1440px in both themes. Unit coverage includes theme (8), offline probes (3), overview (1) and routes/drawer state (12). The shared browser harness continues to reject unexpected requests, WebSockets, response failures, page exceptions and console errors. This is application-context isolation, not process-wide network confinement.
+
+Final resumed run: independent typecheck, lint, production build, npm ls --all, npm audit --json and Git whitespace checks passed. Vitest passed all 24 tests in four files. Playwright passed all 15 journeys (12 reduced-motion plus 3 normal-motion), zero failures or skips. All three engines passed the normal-motion keyboard boundary probes. The Chromium regression also passed three consecutive focused runs.
+
+| Final production asset | Raw bytes | Node gzip bytes | Gzip change from P11.2.2 |
+|---|---:|---:|---:|
+| index.html | 396 | 266 | −1 |
+| index-DOxWxqvY.js | 326599 | 102161 | +2921 |
+| index-DD9ShQ-q.css | 11937 | 3894 | +1027 |
+
+The single initial JS asset stays below 250000 gzip bytes. Inspection of the emitted icon definitions found exactly chevron-right, git-branch, menu, panels-top-left, search, terminal, waypoints and x. Local markup and CSS use no remote assets. Source review and production marker checks found no application API, test interception, mock authentication or provider credentials.
+
+The browser suite captures five PNGs under ignored `frontend/test-results/shell/`: desktop-dark.png, desktop-light.png, mobile-dark.png, mobile-drawer.png and mobile-light.png. Desktop captures use 1440×800; mobile captures use 360×800. Full WCAG, assistive technology, minimum browser versions and integrated backend qualification remain open. Public deployment remains blocked.

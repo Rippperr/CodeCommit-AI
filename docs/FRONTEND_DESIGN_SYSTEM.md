@@ -1,6 +1,6 @@
 # Frontend design system
 
-P11.2.2 establishes the shared appearance of the foundation and route recovery views at baseline `52dc0c1`. Use a quiet canvas, a single elevated reading panel, a short accent rule and room for the page title. Reserve actions for implemented behavior. The appearance selector lives below the foundation message until the shell has a permanent location for it.
+P11.2.2 established the shared appearance at baseline `52dc0c1` and was accepted at `960a6a6`. Use the existing surface and focus tokens across the shell. The shared header owns the single appearance selector.
 
 ## Palette and roles
 
@@ -84,4 +84,10 @@ The final row is a diagnostic: white on the dark decorative accent fails the nor
 - Strict typecheck, ESLint and production build passed. Vitest passed 23 tests across four files, including parsing, failed storage operations, missing media API fallback, live system resolution, explicit preferences, StrictMode subscription cleanup, route states and offline probes.
 - Playwright passed 12 journeys: Chromium, Firefox and WebKit at 360, 768, 1024 and 1440px. Fresh contexts started dark under a light OS. Tests tabbed to the selector, checked its visible outline, selected all preferences, reloaded to verify persistence, emulated OS changes and reduced motion, and checked computed colors, viewport fit, document overflow, history and recovery navigation. The existing origin/asset allowlist stayed in place. No unexpected application requests, console errors or page exceptions were observed.
 - Initial JS measured 317573 bytes raw / 99240 gzip (+1391 / +439 from P11.2.1). CSS measured 8147 / 2867 (+1401 / +612). HTML measured 396 / 267. The small JS increase covers preference management and the control; CSS adds both palettes and interaction styles. The initial JS budget is 250 KB gzip. No additional production chunks or remote assets were introduced.
-- This evidence covers the current screens and tested engines. Oldest-browser qualification, assistive-technology testing, complete WCAG conformance, the application shell and integrated runtime remain separate. P11.2.2 awaits independent acceptance.
+- This evidence covers the P11.2.2 screens and tested engines. Oldest-browser qualification, assistive-technology testing, complete WCAG conformance and integrated runtime remain separate.
+
+## Responsive shell conventions
+
+At 1024px and above, use a 240px sticky navigation rail beside a shrinkable workspace. Below that breakpoint, expose the same navigation through a named native modal dialog. The header retains appearance and route context. Use a single main landmark, a skip link and visible focus. Keep unavailable capabilities descriptive. Decorative Lucide SVGs are hidden from accessibility APIs; icon-only controls have text alternatives.
+
+When motion is permitted, the drawer uses a 180ms transform. Native modal release must take effect immediately on dismissal. The exiting visual surface ignores pointer input. Reduced motion omits the slide. Native focus containment handles Tab and Shift+Tab; browsers may briefly move focus to their own chrome at the sequence boundary. Resize to desktop dismisses the modal and focuses main. [Shell qualification](../frontend/README.md#p1123-shell-qualification)

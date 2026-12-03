@@ -30,7 +30,9 @@ P11.2.1 introduced the feature-based source layout, central data router, shared 
 
 The [P11.1.3 foundation qualification report](FRONTEND_FOUNDATION_ACCEPTANCE_REPORT.md) records four passing Vitest tests and twelve passing production browser cases, accepted at commit `7056008`. P11.2 and integrated runtime acceptance remain separate.
 
-P11.2.2 adds semantic palettes, local appearance preferences and cross-browser theme evidence. The [design system](FRONTEND_DESIGN_SYSTEM.md) records 23 unit/component and 12 browser passes. Independent acceptance is pending; P11.2 remains open.
+P11.2.2 was accepted at `960a6a6`. The [design system](FRONTEND_DESIGN_SYSTEM.md) records its palettes, local appearance preferences and cross-browser theme evidence.
+
+P11.2.3 adds the responsive application shell and route focus management. The [shell qualification](../frontend/README.md#p1123-shell-qualification) records normal-motion and keyboard-boundary findings alongside the reduced-motion matrix. P11.2.3 awaits independent acceptance. P11.2 remains open.
 
 The [P11.1.1 toolchain qualification](FRONTEND_TOOLCHAIN_DECISIONS.md) records the environment, exact candidate versions and separate P11.1.2 installation and P11.1.3 verification criteria.
 

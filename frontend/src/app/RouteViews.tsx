@@ -1,18 +1,11 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { PagePanel } from '../components/PagePanel'
 
 function BackToHome() {
-  return <Link to="/" className="home-link mt-4 inline-flex items-center underline">Return to CodeCommit AI</Link>
+  return <Link to="/" tabIndex={0} className="home-link mt-4 inline-flex items-center underline">Return to CodeCommit AI</Link>
 }
 
-export function PageLayout({ children }: { children: ReactNode }) {
-  return (
-    <main className="grid min-h-screen place-items-center bg-canvas px-5 py-12 font-sans text-primary">
-      {children}
-    </main>
-  )
-}
 
 export function UnavailablePage() {
   return (
@@ -32,11 +25,16 @@ export function NotFoundPage() {
 }
 
 export function RouteFailure() {
+  const main = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    document.title = 'Page error · CodeCommit AI'
+    main.current?.focus()
+  }, [])
   return (
-    <PageLayout>
+    <main ref={main} tabIndex={-1} className="workspace bg-canvas text-primary">
       <PagePanel title="This page could not be displayed">
         <BackToHome />
       </PagePanel>
-    </PageLayout>
+    </main>
   )
 }
