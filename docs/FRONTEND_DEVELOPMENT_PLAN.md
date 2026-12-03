@@ -26,6 +26,8 @@ P11.0 is the documentation checkpoint at `e0434f2`. Each subsequent step is prop
 
 ## Independent gates
 
+P11.2.1 introduced the feature-based source layout, central data router, shared outlet and honest reserved-route states. The [routing implementation evidence](../frontend/README.md#p1121-routing) records the qualified pin, 15 Vitest and 12 cross-browser passes and 98,801 gzip bytes of initial JavaScript. P11.2 remains open pending its later shell, session and transport work.
+
 The [P11.1.3 foundation qualification report](FRONTEND_FOUNDATION_ACCEPTANCE_REPORT.md) records four passing Vitest tests and twelve passing production browser cases, pending independent acceptance. P11.2 and integrated runtime acceptance remain separate.
 
 The [P11.1.1 toolchain qualification](FRONTEND_TOOLCHAIN_DECISIONS.md) records the environment, exact candidate versions and separate P11.1.2 installation and P11.1.3 verification criteria.

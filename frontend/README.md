@@ -25,7 +25,7 @@ Use `npm.cmd run browsers:install` once per Playwright revision to install the t
 
 The P11.1.3 regression passed four Vitest tests and twelve production browser cases across Chromium, Firefox and WebKit. Use the existing matching browser cache when available. Full versions, viewport results and isolation limits are in the qualification report above.
 
-- `index.html` and `src/main.tsx` define the HTML and React entry points. `src/App.tsx` contains the foundation screen.
+- `index.html` and `src/main.tsx` mount the browser router. `src/app/routes.tsx` composes route objects and the nested outlet. `src/app/RouteViews.tsx` owns layout, recovery and unavailable views. The root feature lives in `src/features/foundation/FoundationPage.tsx`. It uses the shared accessible `src/components/PagePanel.tsx`. Dependencies run from app to features to shared components using relative imports. Shared components have no feature or router dependencies.
 - `src/styles.css` imports Tailwind CSS 4 and defines six theme colors and the system font stack. `vite.config.ts` registers the React and Tailwind plugins and pins production JavaScript targets.
 - `tsconfig.json` holds shared strict options. `tsconfig.app.json` scopes JSX and browser libraries to the app. `tsconfig.node.json` checks Vite configuration with Node types. `eslint.config.js` separates browser and tooling rules.
 - `package.json`, `package-lock.json` and `.npmrc` record exact direct versions, resolved packages, registry and strict peer policy. Use npm ci for an existing checkout. Changes to the approved pins require review.
@@ -35,6 +35,8 @@ The P11.1.3 regression passed four Vitest tests and twelve production browser ca
 The production JavaScript target covers Chrome/Edge 111, Firefox 128 and Safari/iOS 16.4. Transpilation does not polyfill browser APIs or establish CSS support. Minimum-browser rendering and interaction require separate qualification. [Toolchain decisions and exact dependency inventory](../docs/FRONTEND_TOOLCHAIN_DECISIONS.md)
 
 ## P11.1.2 verification
+
+The following section records the historical pre-router baseline.
 
 On Windows x64 with the versions above, the three runtime and twenty development pins resolved under strict peers. Two transitive Babel archive downloads initially returned 404. The same public registry subsequently served them and the unchanged install command succeeded. The v3 lock records 282 package locations excluding the root. The clean Windows installation contains 246; the remaining 36 are optional. All 276 independently fetched archive entries use the official npm HTTPS registry and SHA-512 integrity. Six nested entries are bundled inside the optional Tailwind WASI archive.
 
@@ -49,3 +51,20 @@ Installed manifests declared no preinstall, install or postinstall scripts. The 
 | CSS | 6627 | 2226 |
 
 Static inspection found all six theme utilities in the emitted CSS and local asset references only in HTML/CSS. JavaScript URL strings referenced React diagnostics and W3C namespace identifiers. Inspection of the source and production output found no provider credential markers, mock authentication or test interception. Browser and network behavior remain to be exercised in P11.1.3.
+
+## P11.2.1 routing
+
+The data router uses one route table for browser history and memory-based tests. Its root outlet shares a main landmark and its error boundary displays a sanitized recovery message. The root path retains the foundation screen. The following registered paths display only a generic unavailable message and a fixed internal link home:
+
+- `/login` and `/register`.
+- `/repositories/:id` and its `jobs`, `files`, `search`, `chat`, `dependencies` and `impact` children.
+
+Unknown paths display “Page not found”. A direct document request requires the host to serve the SPA entry for frontend routes, as Vite preview does. No loader or action fetches private data. No route infers ownership, trusts URL return destinations or reads authentication flags. Later guards require the session module and validated internal return routes; backend authorization remains authoritative. The small views share the initial bundle. Route-level loading UI and deferred chunks belong with substantial workspace features.
+
+The verified public manifest for react-router 8.5.3 requires Node >=22.22.0, React >=19.2.7 and compatible optional React DOM and declaration peers. The selected Node 24.21.0, React/DOM 19.3.1 and React 19 types satisfy these constraints. TypeScript 6.0.3 compiled the package declarations and DOM provider entry. Browser history, URL handling and direct navigation ran in all three qualified engines. Oldest supported versions remain unverified. [Registry manifest](https://registry.npmjs.org/react-router/8.5.3) · [Route object API](https://reactrouter.com/start/data/routing)
+
+The prior 23 direct pins remain unchanged. The new MIT router adds two MIT transitive packages, @remix-run/route-pattern 0.22.1 and cookie-es 3.1.1. Their three registry archives have SHA-512 integrity. The only previous package entry changed was @types/react-dom, reclassified from dev to devOptional with the same version and integrity. Full npm audit returned zero reported advisories over 285 lock entries. Strict npm ci and npm ls --all passed. Lock SHA-256 before and after ci: `6737FA2709E7AE67D8770178B1610CF33293B6AC7C7A82E658E5E7350CDBEEA4`.
+
+Independent typecheck, lint and production build passed. Vitest passed 15 tests in three files, including all reserved routes, recovery, an unknown nested path and the original three offline probes. All 12 Playwright journeys passed with zero skips across the three engines and four viewport widths. Each exercised direct deep links, return home, back/forward and an unmatched document, with the existing network and rendering assertions active. Use the test commands above with the existing browser cache.
+
+Initial production JavaScript measured 316182 bytes raw and 98801 bytes gzip, up 30725 gzip bytes from the pre-router foundation and below the 250 KB initial budget. CSS measured 6746/2255 bytes raw/gzip and HTML 446/285. There are no lazy chunks. The increase includes the history/data router, DOM provider and route views. Source and asset checks found no test interception, mock authentication or credential markers.
