@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { PagePanel } from '../components/PagePanel'
 
 function BackToHome() {
-  return <Link to="/" className="mt-4 inline-block underline">Return to CodeCommit AI</Link>
+  return <Link to="/" className="home-link mt-4 inline-flex items-center underline">Return to CodeCommit AI</Link>
 }
 
 export function PageLayout({ children }: { children: ReactNode }) {

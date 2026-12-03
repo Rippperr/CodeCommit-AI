@@ -2,6 +2,8 @@
 
 This foundation screen mounts React in StrictMode and displays the project identity with local CSS and system fonts. The screen makes no API calls. See the [foundation qualification report](../docs/FRONTEND_FOUNDATION_ACCEPTANCE_REPORT.md) for component, connectivity and browser evidence.
 
+The foundation page offers a keyboard-accessible Appearance selector for dark, light or system preference. It stores only `codecommit-ai.theme`. The [design system](../docs/FRONTEND_DESIGN_SYSTEM.md) documents the palettes, contrast matrix, motion and production qualification.
+
 ## Local development
 
 Run these commands from `frontend/` with Node **24.21.0** and npm **11.19.0**. On the qualified Windows workstation both resolve under `C:\Program Files\nodejs`.

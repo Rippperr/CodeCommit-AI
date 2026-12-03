@@ -52,6 +52,6 @@ One browser spec across three projects produced 12 passes in 13.48 seconds, zero
 
 ## Acceptance recommendation
 
-Submit P11.1.3 for independent acceptance. The resumed regression reproduced the earlier four Vitest passes and added the 12 real-browser passes, for **16 executed tests, zero failures and zero skips** across three test source files. Typecheck, lint, production build, npm dependency checks and Git whitespace verification passed. Production filenames remained `index.html`, `index-DNCBZQfH.js` and `index-DXbCvh_b.css`. All 23 direct pins matched HEAD, the lock and the installation.
+P11.1.3 was accepted at commit `7056008`. The resumed regression reproduced the earlier four Vitest passes and added the 12 real-browser passes, for **16 executed tests, zero failures and zero skips** across three test source files. Typecheck, lint, production build, npm dependency checks and Git whitespace verification passed. Production filenames remained `index.html`, `index-DNCBZQfH.js` and `index-DXbCvh_b.css`. All 23 direct pins matched HEAD, the lock and the installation.
 
 Oldest-supported browser versions, WCAG conformance, integrated backend behavior and P11.2 session/transport protections require separate qualification. P11.2 awaits independent acceptance and authorization. Historical backend evidence remains 402 tests across 58 suites, the development database remains recorded at V3 and public deployment remains blocked.
