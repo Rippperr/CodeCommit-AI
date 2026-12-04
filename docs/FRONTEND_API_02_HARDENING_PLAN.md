@@ -37,3 +37,16 @@ An operation without a justified maximum remains blocked from production. Obtain
 The independent reviewer must approve the eligible operation inventory, budget evidence and behavior at the boundary before production authentication, current-user or feature API calls are wired. Integrated backend/frontend runtime verification and deployment require separate approval even after API-02 passes.
 
 API-02.1 source investigation is complete and awaits independent review. [Response-contract inventory and evidence](FRONTEND_API_02_RESPONSE_CONTRACT_INVESTIGATION.md)
+
+API-02.2 design review and owner decisions OD-01 through OD-08 are recorded. Nine fixed-shape budgets and the separate diagnostic policy are approved for offline scope. Four complex budgets remain provisional offline candidates. Health and JWT profile qualification, bounded list contracts, large GitHub and maintenance workflows, and concurrent-response qualification retain their applicable gates. [Budget design and owner approval register](FRONTEND_API_02_RESPONSE_BUDGET_DESIGN.md#owner-approval-register)
+
+## Approved implementation sequence
+
+1. API-02.2 finalizes design and records owner decisions.
+2. API-02.3 implements the isolated bounded response reader after the documentation commit and separate authorization.
+3. API-02.4 integrates budget enforcement, transport, session and operation safety.
+4. API-02.5 qualifies native browser streams, compression, cancellation and concurrent responses.
+5. API-02.6 obtains independent security acceptance.
+6. Separately authorized backend and configuration work may be scheduled once its requirements are established and must complete before affected production functionality is activated.
+
+The global production API wiring gate remains in force after API-02.6 wherever prerequisites are unresolved. Any change to that gate requires explicit independent review and owner approval. Integrated runtime qualification and deployment retain their separate approval requirements.
