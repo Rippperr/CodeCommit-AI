@@ -35,3 +35,5 @@ An operation without a justified maximum remains blocked from production. Obtain
 - Run independent typecheck, lint, production build, complete unit and browser regressions, manifest and audit checks as appropriate to the approved scope, and the actual production asset measurement. Demonstrate that fixtures and private data stay outside production assets.
 
 The independent reviewer must approve the eligible operation inventory, budget evidence and behavior at the boundary before production authentication, current-user or feature API calls are wired. Integrated backend/frontend runtime verification and deployment require separate approval even after API-02 passes.
+
+API-02.1 source investigation is complete and awaits independent review. [Response-contract inventory and evidence](FRONTEND_API_02_RESPONSE_CONTRACT_INVESTIGATION.md)
