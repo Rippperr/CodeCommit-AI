@@ -108,3 +108,7 @@ The memory-only session store, route guards and generation-bound private QueryCl
 ## P11.2.7 operation safety
 
 The offline-qualified operation manager adds synchronous single flight, known-offline admission, generation and presentation ownership, and explicit acknowledgement of uncertain writes. The production shell retains its public foundation pending API-02 response-size hardening. [Operation policy and evidence](../docs/FRONTEND_OPERATION_SAFETY.md)
+
+## P11.2.8 application foundation acceptance
+
+The complete offline foundation qualification awaits independent acceptance. Use the application report for current regression, browser versions and the production shell bundle baseline. The P11.1 report remains the toolchain qualification. API-02 requires separate implementation and independent acceptance before production authentication, current-user or feature API wiring. [Application foundation acceptance](../docs/FRONTEND_APPLICATION_FOUNDATION_ACCEPTANCE.md) · [API-02 hardening plan](../docs/FRONTEND_API_02_HARDENING_PLAN.md)

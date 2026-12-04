@@ -1,10 +1,10 @@
 # Frontend architecture
 
-**P11.0 design for acceptance at `e0434f2`.** The existing `frontend/` directory is empty. All components and browser routes below are proposed. The [API inventory](FRONTEND_API_CONTRACTS.md) describes implemented server behavior. The [development plan](FRONTEND_DEVELOPMENT_PLAN.md) defines the implementation gates.
+**P11.0 design and current foundation.** The production SPA implements the public overview, responsive shell and reserved routes. Account and repository workflows below describe planned feature integration. The [API inventory](FRONTEND_API_CONTRACTS.md) describes implemented server behavior. The [development plan](FRONTEND_DEVELOPMENT_PLAN.md) defines the implementation gates.
 
 ## Application structure
 
-Build a React 19 SPA with strict TypeScript and Vite. Use React Router for navigation, TanStack Query for server state and native Fetch for transport. Exact package versions, React peer support, Node requirements and advisories await P11.1 review. Use Tailwind CSS 4 with shared design tokens, shadcn/ui primitives and Lucide React icons. React Hook Form handles editing and submission. Zod validates inputs and decodes boundary payloads. Keep the API base URL configurable and public. Send bearer headers only to the configured trusted API origin, using fixed route builders, omitted credentials and rejected redirects.
+Build a React 19 SPA with strict TypeScript and Vite. Use React Router for navigation, TanStack Query for server state and native Fetch for transport. The foundation uses the accepted package pins, Tailwind CSS 4 semantic tokens, native reusable primitives and Lucide React icons. Form-library decisions remain with the later feature scope. Zod validates inputs and decodes boundary payloads. Keep the API base URL configurable and public. Send bearer headers only to the configured trusted API origin, using fixed route builders, omitted credentials and rejected redirects.
 
 | Browser route | Feature responsibility |
 |---|---|
