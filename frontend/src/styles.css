@@ -1,6 +1,7 @@
 @import "tailwindcss" source(".");
 @source not "./api";
 @source not "./session";
+@source not "./operations";
 
 :root {
   color-scheme: dark;

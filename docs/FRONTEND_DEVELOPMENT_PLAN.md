@@ -53,3 +53,9 @@ The independent API client review corrected search normalization, shared bearer 
 Implemented and awaiting independent acceptance. The session boundary verifies candidate identity, isolates private state by generation and scopes authenticated requests to the active owner. Production feature wiring remains gated by API-02. P11.2.7 continues to own operation-level single flight and ambiguous-mutation reconciliation. [Session architecture and evidence](FRONTEND_SESSION_ARCHITECTURE.md)
 
 The P11.2.6 independent review corrections cover redirect and private view ownership across store replacements, provider-owned return-route history, cancellation cleanup and paused-mutation behavior. P11.2.6 awaits independent acceptance. [Independent review corrections](FRONTEND_SESSION_ARCHITECTURE.md#independent-review-corrections)
+
+## P11.2.7 operation safety and race conditions
+
+Implemented and awaiting independent acceptance. Named explicit operations use the session-owned manager and private QueryClient. Feature UIs, authoritative reconciliation interactions and production wiring remain deferred. API-02 still gates any production API feature wiring. [Operation policy and qualification](FRONTEND_OPERATION_SAFETY.md)
+
+The P11.2.7 review corrections qualify the feature import boundary, presentation context cleanup, reconciliation receipts and bounded flight capacity. P11.2.7 awaits independent acceptance. [Review corrections](FRONTEND_OPERATION_SAFETY.md#independent-review-corrections)

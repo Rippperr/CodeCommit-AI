@@ -67,3 +67,7 @@ The isolated pre-review comparison reproduced three failures. An equal-generatio
 ### Review qualification
 
 The complete regression passed 62 Vitest tests and all 24 Playwright journeys with zero failures or skips. All 54 earlier Vitest cases were preserved, with eight added cases. The existing browser session fixture continued to verify memory-only operation, route focus, expiry, reload and appearance across Chromium, Firefox and WebKit. Independent TypeScript, ESLint, build, npm dependency tree, npm audit and Git whitespace checks passed. The audit reported zero advisories. The approved package files and all 26 exact pins are identical to the checkpoint. All three raw and gzip asset measurements match the initial qualification table above and remain within budget.
+
+P11.2.7 adds a private owner validity check and a sanitized request lifecycle observer. The observer keeps caller cancellation distinct from underlying request settlement. Protected features use the persisted-read hook for ordinary reads and the operation hook for explicit work. The production session remains offline infrastructure under API-02. [Operation safety](FRONTEND_OPERATION_SAFETY.md)
+
+For P11.2.7 OP-05, the private capability forwards an internal dispatch-attempt marker separately from the admission observer and underlying promise settlement. It rechecks the owner after admission and before returning control to the transport. [OP-05 evidence](FRONTEND_OPERATION_SAFETY.md#op-05-dispatch-accounting)

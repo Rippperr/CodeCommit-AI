@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { useLayoutEffect, useRef } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { readReturnRoute, returnPath } from './returnRoute'
-import { PrivateRequestContext, useSession, useSessionBoundary } from './sessionContext'
+import { PrivateSessionContext, useSession, useSessionBoundary } from './sessionContext'
 
 export function RequireSession() {
   const { state } = useSession()
@@ -25,7 +25,7 @@ export function RequireSession() {
 
   return privateSession && state.phase === 'authenticated'
     ? <QueryClientProvider key={boundary.storeRevision + ':' + state.generation} client={privateSession.client}>
-        <PrivateRequestContext.Provider value={privateSession.request}><Outlet /></PrivateRequestContext.Provider>
+        <PrivateSessionContext.Provider value={privateSession}><Outlet /></PrivateSessionContext.Provider>
       </QueryClientProvider>
     : null
 }

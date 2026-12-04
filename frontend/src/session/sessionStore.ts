@@ -1,14 +1,21 @@
 import { QueryClient } from '@tanstack/react-query'
 import type { createApiClient } from '../api/client'
+import type { DispatchAttempt } from '../api/dispatchAttempt'
 import { ApiError } from '../api/errors'
 import { abortable, linkSignals } from './cancellation'
 
 type Api = ReturnType<typeof createApiClient>
 type PrivateApi = Omit<Api, 'health' | 'login' | 'register'>
-type Operation = keyof PrivateApi
-type Input<K extends Operation> = Parameters<PrivateApi[K]>[0]
-type Output<K extends Operation> = Awaited<ReturnType<PrivateApi[K]>>
-export type PrivateRequest = <K extends Operation>(operation: K, input: Input<K>, signal?: AbortSignal) => Promise<Output<K>>
+export type PrivateOperation = keyof PrivateApi
+export type OperationInput<K extends PrivateOperation> = Parameters<PrivateApi[K]>[0]
+export type OperationOutput<K extends PrivateOperation> = Awaited<ReturnType<PrivateApi[K]>>
+interface RequestLifecycle {
+  dispatchAttempt?: DispatchAttempt
+  beforeDispatch(): void
+  settled(): void
+}
+export type PrivateRequest = <K extends PrivateOperation>(operation: K, input: OperationInput<K>,
+  signal?: AbortSignal, lifecycle?: RequestLifecycle) => Promise<OperationOutput<K>>
 type User = Awaited<ReturnType<Api['currentUser']>>
 type Credentials = Parameters<Api['login']>[0]
 
@@ -54,9 +61,11 @@ class PrivateQueryClient extends QueryClient {
   }
 }
 
-interface PrivateSession {
+export interface PrivateSession {
   client: QueryClient
   request: PrivateRequest
+  signal: AbortSignal
+  isCurrent(): boolean
 }
 
 interface Owner {
@@ -135,19 +144,29 @@ export function createSessionStore(api: Api, clock: SessionClock = browserClock)
   }
 
   function requestFor(owner: Owner): PrivateRequest {
-    return async <K extends Operation>(name: K, input: Input<K>, signal?: AbortSignal): Promise<Output<K>> => {
+    return async <K extends PrivateOperation>(name: K, input: OperationInput<K>, signal?: AbortSignal,
+      lifecycle?: RequestLifecycle): Promise<OperationOutput<K>> => {
       requireOwner(owner)
       if (!owner.token || !owner.privateSession) throw new SessionError('unavailable')
       if (!Object.hasOwn(api, name) || ['health', 'login', 'register'].includes(name)) throw new ApiError('request')
       const linked = linkSignals(owner.controller.signal, signal)
       try {
-        const result = await abortable<Output<K>>(linked.signal, () => {
+        const result = await abortable<OperationOutput<K>>(linked.signal, () => {
           requireOwner(owner)
           const token = owner.token
           if (!token) throw new SessionError('unavailable')
           // The key and arguments are paired by PrivateRequest. TS loses that pairing on a generic indexed call.
-          const operation = api[name] as (data: Input<K>, options: { accessToken: string; signal: AbortSignal }) => Promise<Output<K>>
-          return operation(input, { accessToken: token, signal: linked.signal })
+          const operation = api[name] as (data: OperationInput<K>,
+            options: { accessToken: string; signal: AbortSignal; beforeDispatch?: () => void;
+              dispatchAttempt?: DispatchAttempt }) => Promise<OperationOutput<K>>
+          const pending = operation(input, { accessToken: token, signal: linked.signal,
+            ...(lifecycle?.dispatchAttempt ? { dispatchAttempt: lifecycle.dispatchAttempt } : {}),
+            ...(lifecycle ? { beforeDispatch: () => {
+              requireOwner(owner)
+              lifecycle.beforeDispatch()
+              requireOwner(owner)
+            } } : {}) })
+          return lifecycle ? pending.finally(() => lifecycle.settled()) : pending
         })
         requireOwner(owner)
         if (linked.signal.aborted) throw new ApiError('cancelled')
@@ -211,7 +230,14 @@ export function createSessionStore(api: Api, clock: SessionClock = browserClock)
         },
       })
       owner.token = candidate.accessToken
-      owner.privateSession = { client, request: requestFor(owner) }
+      owner.privateSession = {
+        client, request: requestFor(owner), signal: owner.controller.signal,
+        isCurrent() {
+          if (current !== owner) return false
+          recheck()
+          return current === owner
+        },
+      }
       state = { phase: 'authenticated', generation: owner.generation, user: Object.freeze({ ...user }) }
       notify()
       requireOwner(owner)

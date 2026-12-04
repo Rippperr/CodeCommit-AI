@@ -1,10 +1,11 @@
 import { ApiError, httpError } from './errors'
+import { DispatchAttempt } from './dispatchAttempt'
 import { operationUrl, type Query } from './url'
 import { bearerToken } from './wire'
 import { z } from 'zod'
 
 export type FetchTransport = (url: URL, init: RequestInit) => Promise<Response>
-export type Options = { signal?: AbortSignal }
+export type Options = { signal?: AbortSignal; beforeDispatch?: () => void; dispatchAttempt?: DispatchAttempt }
 export type BearerOptions = Options & { accessToken: string }
 
 export type OperationRequest = {
@@ -61,7 +62,7 @@ async function validationFields(response: Response, fields: readonly string[], s
 export function createTransport(origin: string, fetcher: FetchTransport) {
   return async function send<T>(request: OperationRequest, success: Success<T>, authenticated: boolean,
     options: Options | BearerOptions): Promise<T> {
-    const { signal } = options
+    const { signal, dispatchAttempt } = options
     checkAbort(signal)
     const headers = new Headers({ Accept: 'application/json' })
     if (authenticated) {
@@ -81,7 +82,13 @@ export function createTransport(origin: string, fetcher: FetchTransport) {
     }
 
     let response: Response
-    try { response = await fetcher(url, init) } catch {
+    checkAbort(signal)
+    options.beforeDispatch?.()
+    checkAbort(signal)
+    try {
+      if (dispatchAttempt) DispatchAttempt.record(dispatchAttempt)
+      response = await fetcher(url, init)
+    } catch {
       checkAbort(signal)
       throw new ApiError('network')
     }

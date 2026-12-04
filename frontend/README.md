@@ -104,3 +104,7 @@ The P11.2.4 independent review corrections qualify enabled-only button interacti
 ## P11.2.6 session infrastructure
 
 The memory-only session store, route guards and generation-bound private QueryClient have an isolated test integration. The production shell retains its public foundation and reserved routes while API-02 response-size hardening and integrated runtime qualification remain pending. [Session architecture and evidence](../docs/FRONTEND_SESSION_ARCHITECTURE.md)
+
+## P11.2.7 operation safety
+
+The offline-qualified operation manager adds synchronous single flight, known-offline admission, generation and presentation ownership, and explicit acknowledgement of uncertain writes. The production shell retains its public foundation pending API-02 response-size hardening. [Operation policy and evidence](../docs/FRONTEND_OPERATION_SAFETY.md)

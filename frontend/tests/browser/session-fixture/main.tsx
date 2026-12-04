@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { StrictMode, useState } from 'react'
+import { StrictMode, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -9,17 +9,25 @@ import { NotFoundPage, RouteFailure } from '../../../src/app/RouteViews'
 import { ThemeProvider } from '../../../src/components/theme/ThemeProvider'
 import { initializeTheme } from '../../../src/components/theme/preference'
 import { Button } from '../../../src/components/ui/Button'
+import { useOperationContext, useOperations } from '../../../src/operations/useOperations'
 import { SessionProvider } from '../../../src/session/SessionProvider'
 import { AnonymousSessionRoute, RequireSession } from '../../../src/session/SessionRoutes'
 import { usePrivateRequest, useSession } from '../../../src/session/sessionContext'
 import { createSessionStore } from '../../../src/session/sessionStore'
-import { repo, user } from '../../unit/api-fixtures'
+import { id, job, repo, user } from '../../unit/api-fixtures'
 import '../../../src/styles.css'
 
 const credentials = { email: 'session-fixture@example.test', password: 'synthetic-fixture-password' }
 const token = 'synthetic.fixture.bearer'
 const evidence = 'synthetic-fixture-private-record'
 let finishVerification: (() => void) | undefined
+let finishOperation: ((response: Response) => void) | undefined
+let dispatchCount = 0
+const dispatchListeners = new Set<() => void>()
+function subscribeDispatch(listener: () => void) {
+  dispatchListeners.add(listener)
+  return () => { dispatchListeners.delete(listener) }
+}
 
 const store = createSessionStore(createApiClient({ origin: 'https://synthetic-session.example.test' }, async (url, init) => {
   const authorization = new Headers(init.headers).get('Authorization')
@@ -42,6 +50,12 @@ const store = createSessionStore(createApiClient({ origin: 'https://synthetic-se
   }
   if (url.pathname === '/api/v1/repositories' && init.method === 'GET') {
     return Response.json([{ ...repo, description: evidence }])
+  }
+  if (url.pathname === '/api/v1/indexing/repositories/' + id && init.method === 'POST') {
+    dispatchCount++
+    for (const notify of dispatchListeners) notify()
+    // Hold the synthetic response even after abort so the fixture can exercise a late settlement.
+    return new Promise(resolve => { finishOperation = resolve })
   }
   throw new Error('Unexpected fixture operation')
 }))
@@ -73,8 +87,44 @@ function PrivateFixture() {
       }).then(result => setDescription(result[0]?.description ?? undefined), () => setFailed(true))
     }}>Read private fixture</Button>
     <Button variant="secondary" onClick={logout}>Sign out fixture</Button>
+    <OperationFixture />
     {description && <p>{description}</p>}
     {failed && <p role="alert">Fixture request failed</p>}
+  </section>
+}
+
+function OperationFixture() {
+  const operations = useOperations()
+  const presentation = useOperationContext(id)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const count = useSyncExternalStore(subscribeDispatch, () => dispatchCount)
+
+  function start() {
+    const current = presentation()
+    if (!current) return
+    const action = operations.run('startIndexing', { repositoryId: id }, current)
+    if (action.state === 'rejected') { setMessage(action.reason); return }
+    if (action.state !== 'pending') return
+    setPending(true)
+    setMessage('')
+    void action.completion.then(result => {
+      if (current.signal.aborted || result.state === 'obsolete') return
+      setPending(false)
+      setMessage(result.state)
+    })
+  }
+  function settle(response: Response) {
+    const finish = finishOperation
+    finishOperation = undefined
+    finish?.(response)
+  }
+  return <section>
+    <Button onClick={start} disabled={pending}>Start fixture operation</Button>
+    <Button onClick={() => settle(Response.json(job, { status: 202 }))}>Finish fixture operation</Button>
+    <Button onClick={() => settle(new Response(null, { status: 503 }))}>Interrupt fixture operation</Button>
+    <p>Fixture dispatches {count}</p>
+    <p role="status">{message}</p>
   </section>
 }
 

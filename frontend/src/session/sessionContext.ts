@@ -1,5 +1,7 @@
-import { createContext, useContext, useSyncExternalStore } from 'react'
-import type { PrivateRequest, SessionStore } from './sessionStore'
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
+import { ApiError } from '../api/errors'
+import { policies, type PersistedRead } from '../operations/policy'
+import type { OperationInput, PrivateSession, SessionStore } from './sessionStore'
 import type { ReturnRoute } from './returnRoute'
 
 interface SessionContextValue {
@@ -11,7 +13,7 @@ interface SessionContextValue {
 }
 
 export const SessionContext = createContext<SessionContextValue | null>(null)
-export const PrivateRequestContext = createContext<PrivateRequest | null>(null)
+export const PrivateSessionContext = createContext<PrivateSession | null>(null)
 
 export function useSessionBoundary() {
   const boundary = useContext(SessionContext)
@@ -26,7 +28,17 @@ export function useSession() {
 }
 
 export function usePrivateRequest() {
-  const request = useContext(PrivateRequestContext)
-  if (!request) throw new Error('An authenticated route is required.')
-  return request
+  const { request } = usePrivateSession()
+  return useCallback(<K extends PersistedRead>(name: K, input: OperationInput<K>, signal?: AbortSignal) => {
+    if (!Object.hasOwn(policies, name) || policies[name].effect !== 'persisted-read') {
+      return Promise.reject(new ApiError('request'))
+    }
+    return request(name, input, signal)
+  }, [request])
+}
+
+export function usePrivateSession() {
+  const session = useContext(PrivateSessionContext)
+  if (!session) throw new Error('An authenticated route is required.')
+  return session
 }

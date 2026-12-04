@@ -1,11 +1,13 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
 
-test('session routing, expiry, reload and persistence use an isolated fixture', async ({ page, context, baseURL }) => {
-  const deep = '/repositories/00000000-0000-4000-8000-000000000001/jobs'
-  const discarded = 'synthetic-return-marker'
-  const navigationQuery = '?discard=' + discarded
+const deep = '/repositories/00000000-0000-4000-8000-000000000001/jobs'
+const discarded = 'synthetic-return-marker'
+const navigationQuery = '?discard=' + discarded
+
+async function visitSessionFixture(page: Page, baseURL: string | undefined) {
+  const context = page.context()
   const bundle = await build({
     root: fileURLToPath(new URL('./session-fixture/', import.meta.url)),
     configFile: fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
@@ -47,6 +49,11 @@ test('session routing, expiry, reload and persistence use an isolated fixture', 
   await page.setViewportSize({ width: 360, height: 700 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2026-12-04T08:00:00Z') })
+  return { issues, consoleOutput }
+}
+
+test('session routing, expiry, reload and persistence use an isolated fixture', async ({ page, context, baseURL }) => {
+  const { issues, consoleOutput } = await visitSessionFixture(page, baseURL)
   await page.goto(deep + navigationQuery + '#' + discarded)
   await expect(page).toHaveURL(baseURL + '/login')
   const main = page.getByRole('main')
@@ -105,4 +112,48 @@ test('session routing, expiry, reload and persistence use an isolated fixture', 
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(issues).toEqual([])
   for (const marker of markers) expect(consoleOutput.join('\n')).not.toContain(marker)
+})
+
+test('operation admission requires a fresh action and suppresses duplicate and obsolete work', async ({ page, context, baseURL }) => {
+  const { issues } = await visitSessionFixture(page, baseURL)
+  await page.goto('/login')
+  async function signIn() {
+    await page.getByRole('button', { name: 'Start fixture sign-in' }).click()
+    await page.getByRole('button', { name: 'Complete fixture verification' }).click()
+    await expect(page.getByRole('heading', { name: 'Protected session fixture' })).toBeVisible()
+  }
+  await signIn()
+  const action = page.getByRole('button', { name: 'Start fixture operation' })
+  const outcome = page.getByRole('status')
+  await context.setOffline(true)
+  await action.click()
+  await expect(outcome).toHaveText('offline')
+  await expect(page.getByText('Fixture dispatches 0')).toBeVisible()
+  await context.setOffline(false)
+  await expect(outcome).toHaveText('offline')
+  await expect(page.getByText('Fixture dispatches 0')).toBeVisible()
+
+  await action.evaluate(button => { if ('click' in button) { button.click(); button.click() } })
+  await expect(action).toBeDisabled()
+  await expect(outcome).toHaveText('duplicate')
+  await expect(page.getByText('Fixture dispatches 1')).toBeVisible()
+  await page.getByRole('button', { name: 'Finish fixture operation' }).click()
+  await expect(outcome).toHaveText('succeeded')
+
+  await action.click()
+  await expect(page.getByText('Fixture dispatches 2')).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out fixture' }).click()
+  await expect(page.getByRole('heading', { name: 'Session fixture sign-in' })).toBeVisible()
+  await signIn()
+  await page.getByRole('button', { name: 'Finish fixture operation' }).click()
+  await expect(outcome).toBeEmpty()
+  await expect(page.getByText('Fixture dispatches 2')).toBeVisible()
+  await action.click()
+  await expect(page.getByText('Fixture dispatches 3')).toBeVisible()
+  await page.getByRole('button', { name: 'Interrupt fixture operation' }).click()
+  await expect(outcome).toHaveText('ambiguous')
+  await action.click()
+  await expect(outcome).toHaveText('reconciliation-required')
+  await expect(page.getByText('Fixture dispatches 3')).toBeVisible()
+  expect(issues).toEqual([])
 })
