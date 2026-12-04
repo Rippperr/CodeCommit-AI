@@ -91,3 +91,7 @@ The final row is a diagnostic: white on the dark decorative accent fails the nor
 At 1024px and above, use a 240px sticky navigation rail beside a shrinkable workspace. Below that breakpoint, expose the same navigation through a named native modal dialog. The header retains appearance and route context. Use a single main landmark, a skip link and visible focus. Keep unavailable capabilities descriptive. Decorative Lucide SVGs are hidden from accessibility APIs; icon-only controls have text alternatives.
 
 When motion is permitted, the drawer uses a 180ms transform. Native modal release must take effect immediately on dismissal. The exiting visual surface ignores pointer input. Reduced motion omits the slide. Native focus containment handles Tab and Shift+Tab; browsers may briefly move focus to their own chrome at the sequence boundary. Resize to desktop dismisses the modal and focuses main. [Shell qualification](../frontend/README.md#p1123-shell-qualification)
+
+Shared controls use 44px minimum targets, visible validation text and semantic status foregrounds. Confirmation dialogs initially focus Cancel. The component guide records token pairings and announcement conventions. [Shared UI components](FRONTEND_UI_COMPONENTS.md)
+
+Apply button hover and active styles only to enabled controls. Dialog owners can supply a meaningful restoration target when the trigger becomes unavailable. [Dialog and button guidance](FRONTEND_UI_COMPONENTS.md#inventory-and-usage)

@@ -94,3 +94,9 @@ Final resumed run: independent typecheck, lint, production build, npm ls --all, 
 The single initial JS asset stays below 250000 gzip bytes. Inspection of the emitted icon definitions found exactly chevron-right, git-branch, menu, panels-top-left, search, terminal, waypoints and x. Local markup and CSS use no remote assets. Source review and production marker checks found no application API, test interception, mock authentication or provider credentials.
 
 The browser suite captures five PNGs under ignored `frontend/test-results/shell/`: desktop-dark.png, desktop-light.png, mobile-dark.png, mobile-drawer.png and mobile-light.png. Desktop captures use 1440×800; mobile captures use 360×800. Full WCAG, assistive technology, minimum browser versions and integrated backend qualification remain open. Public deployment remains blocked.
+
+## Shared UI components
+
+P11.2.4 introduces native controls, dialogs, feedback and application states. The component guide includes usage, test isolation and production measurements. Independent acceptance is pending. [Shared UI components](../docs/FRONTEND_UI_COMPONENTS.md)
+
+The P11.2.4 independent review corrections qualify enabled-only button interaction styles, native form validation and dialog focus restoration. The component guide records the final evidence. [Shared UI components](../docs/FRONTEND_UI_COMPONENTS.md)
