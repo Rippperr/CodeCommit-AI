@@ -47,3 +47,9 @@ The P11.2.4 review corrections cover UI-01 through UI-04. P11.2.4 awaits indepen
 Implemented and awaiting independent acceptance. The typed boundary covers the 26 reachable API operations with offline contract tests. Session lifecycle, feature integration and mutation reconciliation belong to later milestones. [API client and verification](FRONTEND_API_CLIENT.md)
 
 The independent API client review corrected search normalization, shared bearer validation and internal transport imports. The response-byte budgeting gate remains part of integrated runtime qualification before production feature wiring. [Independent review corrections](FRONTEND_API_CLIENT.md#independent-review-corrections)
+
+## P11.2.6 secure session architecture
+
+Implemented and awaiting independent acceptance. The session boundary verifies candidate identity, isolates private state by generation and scopes authenticated requests to the active owner. Production feature wiring remains gated by API-02. P11.2.7 continues to own operation-level single flight and ambiguous-mutation reconciliation. [Session architecture and evidence](FRONTEND_SESSION_ARCHITECTURE.md)
+
+The P11.2.6 independent review corrections cover redirect and private view ownership across store replacements, provider-owned return-route history, cancellation cleanup and paused-mutation behavior. P11.2.6 awaits independent acceptance. [Independent review corrections](FRONTEND_SESSION_ARCHITECTURE.md#independent-review-corrections)

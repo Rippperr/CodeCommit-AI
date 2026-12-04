@@ -68,3 +68,7 @@ Use Vitest for validators, reducers, decoding and graph adapters; React Testing 
 ## Differences from earlier plans
 
 The [project specification](PROJECT_SPEC.md), [architecture](ARCHITECTURE.md) and [development plan](DEVELOPMENT_PLAN.md) describe a broader product. Global statistics, an activity feed, full source/symbol navigation, repository editing, stream/cancel controls and persistent chat lack current routes. Scope the dashboard to owned metadata, explorer to filtered metadata and citations to returned evidence. The graph represents eligible stored Java with conservative resolution. A tree branch selector cannot imply that search, chat or analysis switch revisions.
+
+### P11.2.6 integration status
+
+The session provider and guards are qualified through an isolated fixture. The production foundation keeps its existing public and reserved routes until API-02 response-size hardening clears feature integration. The provider rechecks ownership and expiry on return navigation and removes its private QueryClient at termination. [Implemented session boundary](FRONTEND_SESSION_ARCHITECTURE.md)

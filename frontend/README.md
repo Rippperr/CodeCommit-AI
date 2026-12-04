@@ -100,3 +100,7 @@ The browser suite captures five PNGs under ignored `frontend/test-results/shell/
 P11.2.4 introduces native controls, dialogs, feedback and application states. The component guide includes usage, test isolation and production measurements. Independent acceptance is pending. [Shared UI components](../docs/FRONTEND_UI_COMPONENTS.md)
 
 The P11.2.4 independent review corrections qualify enabled-only button interaction styles, native form validation and dialog focus restoration. The component guide records the final evidence. [Shared UI components](../docs/FRONTEND_UI_COMPONENTS.md)
+
+## P11.2.6 session infrastructure
+
+The memory-only session store, route guards and generation-bound private QueryClient have an isolated test integration. The production shell retains its public foundation and reserved routes while API-02 response-size hardening and integrated runtime qualification remain pending. [Session architecture and evidence](../docs/FRONTEND_SESSION_ARCHITECTURE.md)
