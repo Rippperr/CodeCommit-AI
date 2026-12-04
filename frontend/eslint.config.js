@@ -21,6 +21,18 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/api/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '(?:^|/)api/(?:transport|url)(?:\\.[cm]?[jt]sx?)?$',
+          message: 'Use the named operations in api/client instead.',
+        }],
+      }],
+    },
+  },
+  {
     files: ['*.config.js', '*.config.ts', 'tests/browser/**/*.ts'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.nodeBuiltin },

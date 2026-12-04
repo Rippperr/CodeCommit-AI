@@ -158,3 +158,9 @@ Each label selects one fixture. Send or decode its value alone. Repository and j
   "impact.response": {"snapshot":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","seed":{"id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","kind":"CLASS","qualified":"Base","path":"src/Base.java","range":{"line":1,"column":1,"endLine":1,"endColumn":16}},"direct":[{"node":{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"CLASS","qualified":"Example","path":"src/Example.java","range":{"line":1,"column":1,"endLine":1,"endColumn":29}},"distance":1,"confidence":"CONFIRMED","path":[{"from":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","to":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","kind":"EXTENDS","contribution":"EXTENDS","confidence":"CONFIRMED","reason":"EXACT_TYPE","path":"src/Example.java","range":{"line":1,"column":23,"endLine":1,"endColumn":26}}]}],"indirect":[],"relatedFiles":["src/Example.java"],"coverage":{"scope":"STORED_JAVA","status":"COMPLETE","bindingsAvailable":true,"declarations":4,"resolved":1,"unresolved":0,"limitations":[]},"status":"EXHAUSTED"}
 }
 ```
+
+### P11.2.5 source clarifications
+
+The impact request DTO applies default values when either optional option is explicitly null. The existing Spring Security firewall rejects encoded percent and semicolon in the path before controller-level source checks. The typed operation inventory records both findings and the offline evidence. [Frontend API client](FRONTEND_API_CLIENT.md#source-clarifications-and-scope)
+
+Search request validation uses the Java trim boundary for the 500 UTF-16 unit limit and rejects empty normalized text. The backend screens the original input for NUL and malformed Unicode. The frontend rejects those encodings before query serialization and forwards the original text for valid requests.

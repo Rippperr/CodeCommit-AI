@@ -41,3 +41,9 @@ Frontend fixtures can exercise V6-shaped contracts while the recorded developmen
 P11.2.4 implementation is awaiting independent acceptance. The shared primitives preserve the existing router, shell, theme and dependency pins. [Component inventory and evidence](FRONTEND_UI_COMPONENTS.md)
 
 The P11.2.4 review corrections cover UI-01 through UI-04. P11.2.4 awaits independent acceptance. [Review corrections](FRONTEND_UI_COMPONENTS.md#independent-review-corrections)
+
+## P11.2.5 typed Fetch client
+
+Implemented and awaiting independent acceptance. The typed boundary covers the 26 reachable API operations with offline contract tests. Session lifecycle, feature integration and mutation reconciliation belong to later milestones. [API client and verification](FRONTEND_API_CLIENT.md)
+
+The independent API client review corrected search normalization, shared bearer validation and internal transport imports. The response-byte budgeting gate remains part of integrated runtime qualification before production feature wiring. [Independent review corrections](FRONTEND_API_CLIENT.md#independent-review-corrections)

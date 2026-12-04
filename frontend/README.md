@@ -31,7 +31,7 @@ The P11.1.3 regression passed four Vitest tests and twelve production browser ca
 - `src/styles.css` imports Tailwind CSS 4 and defines six theme colors and the system font stack. `vite.config.ts` registers the React and Tailwind plugins and pins production JavaScript targets.
 - `tsconfig.json` holds shared strict options. `tsconfig.app.json` scopes JSX and browser libraries to the app. `tsconfig.node.json` checks Vite configuration with Node types. `eslint.config.js` separates browser and tooling rules.
 - `package.json`, `package-lock.json` and `.npmrc` record exact direct versions, resolved packages, registry and strict peer policy. Use npm ci for an existing checkout. Changes to the approved pins require review.
-- `.env.example` documents the public API origin reserved for later integration. This screen needs no local environment file. VITE-prefixed values are public build inputs. Keep credentials outside the frontend.
+- `.env.example` documents the typed client's public API origin. The shell needs no local environment file. VITE-prefixed values are public build inputs. Keep credentials outside the frontend. [Frontend API client](../docs/FRONTEND_API_CLIENT.md)
 - `.gitignore` supplements the repository rules for generated files and local test reports.
 
 The production JavaScript target covers Chrome/Edge 111, Firefox 128 and Safari/iOS 16.4. Transpilation does not polyfill browser APIs or establish CSS support. Minimum-browser rendering and interaction require separate qualification. [Toolchain decisions and exact dependency inventory](../docs/FRONTEND_TOOLCHAIN_DECISIONS.md)
