@@ -8,6 +8,10 @@ it('enforces static and literal dynamic infrastructure boundaries while allowing
     [feature, "void import('../../api/transport')", 'no-restricted-syntax'],
     [feature, "void import('../../api/url.ts')", 'no-restricted-syntax'],
     [feature, 'void import(`../../api/transport`)', 'no-restricted-syntax'],
+    [feature, "import '../../api/boundedResponseReader'", 'no-restricted-imports'],
+    [feature, "export * from '../../api/boundedResponseReader'", 'no-restricted-imports'],
+    [feature, "void import('../../api/boundedResponseReader.ts')", 'no-restricted-syntax'],
+    [feature, 'void import(`../../api/boundedResponseReader`)', 'no-restricted-syntax'],
     [feature, "export * from '../../session/sessionContext'", 'no-restricted-imports'],
     [feature, "import { operationsFor } from '../../operations/manager'; void operationsFor", 'no-restricted-imports'],
     [feature, "void import('../../api/dispatchAttempt')", 'no-restricted-syntax'],
@@ -17,6 +21,7 @@ it('enforces static and literal dynamic infrastructure boundaries while allowing
     [feature, "import { useSession, usePrivateRequest } from '../../session/sessionContext'; void [useSession, usePrivateRequest]", null],
     [feature, "import { useOperationContext, useOperations } from '../../operations/useOperations'; void [useOperationContext, useOperations]", null],
     ['src/api/acceptance-probe.ts', "import './transport'; void import('./url')", null],
+    ['src/api/acceptance-probe.ts', "import './boundedResponseReader'; void import('./boundedResponseReader')", null],
     ['src/operations/acceptance-probe.ts', "import { usePrivateSession } from '../session/sessionContext'; void usePrivateSession", null],
     ['src/session/acceptance-probe.ts', "import { PrivateSessionContext } from './sessionContext'; void PrivateSessionContext", null],
   ] as const

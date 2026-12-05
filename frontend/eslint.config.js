@@ -6,7 +6,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 const internalApi = {
-  regex: '(?:^|/)api/(?:transport|url)(?:\\.[cm]?[jt]sx?)?$',
+  regex: '(?:^|/)api/(?:transport|url|boundedResponseReader)(?:\\.[cm]?[jt]sx?)?$',
   message: 'Use the named operations in api/client instead.',
 }
 function restrictedDynamic(path, message) {
@@ -16,7 +16,7 @@ function restrictedDynamic(path, message) {
     message,
   }
 }
-const internalApiDynamic = restrictedDynamic('api\\u002F(?:transport|url)', internalApi.message)
+const internalApiDynamic = restrictedDynamic('api\\u002F(?:transport|url|boundedResponseReader)', internalApi.message)
 const privateCapabilityDynamic = restrictedDynamic(
   '(?:session\\u002F(?:sessionContext|sessionStore)|operations\\u002Fmanager|api\\u002FdispatchAttempt)',
   'Use static imports of the feature hooks for session and operation capabilities.',

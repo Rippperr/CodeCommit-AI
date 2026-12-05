@@ -50,3 +50,5 @@ API-02.2 design review and owner decisions OD-01 through OD-08 are recorded. Nin
 6. Separately authorized backend and configuration work may be scheduled once its requirements are established and must complete before affected production functionality is activated.
 
 The global production API wiring gate remains in force after API-02.6 wherever prerequisites are unresolved. Any change to that gate requires explicit independent review and owner approval. Integrated runtime qualification and deployment retain their separate approval requirements.
+
+API-02.3 isolated bounded reader is implemented and awaits independent acceptance. API-02.4 transport integration and API-02.5 native stream and compression qualification remain separate. [Reader implementation and qualification](FRONTEND_API_02_BOUNDED_READER.md)
